@@ -4,26 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IRO-GUESSER -国旗編-</title>
-  <meta name="description" content="モノトーンの国旗から元の色を当てるデイリーカラーチャレンジ「IRO-GUESSER -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=1" />
+  <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「IRO-GUESSER -国旗編-」" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
-      <!-- 共通ヘッダー -->
+      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・スコア・記録/世界ランク） -->
       <header class="top-header">
-        <div class="brand-group">
-          <span class="brand-title">IRO-GUESSER</span>
-          <span class="brand-sub">国旗編</span>
-        </div>
-        <div class="hud-group">
-          <span id="hud-progress" class="hud-chip hud-progress">Q1 / 5</span>
-          <span id="hud-mode" class="hud-chip hud-mode-daily">DAILY</span>
-          <span id="hud-score" class="hud-chip hud-score">0 pt</span>
+        <h1 class="app-title">IRO-GUESSER <span class="app-title-sub">-国旗編-</span></h1>
+        <div class="sub-bar">
+          <div class="hud-left">
+            <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
+            <span id="hud-score" class="hud-chip hud-score">0 pt</span>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-open-records" type="button" class="nav-pill-btn">📖 マイ記録</button>
+            <button id="btn-open-ranking" type="button" class="nav-pill-btn">🏆 世界ランク</button>
+          </div>
         </div>
       </header>
 
-      <!-- プレイ＆答え合わせ画面（即Q1開始・同一構造でシームレス切替） -->
+      <!-- プレイ＆答え合わせ画面（常時ランダム3問・即Q1開始） -->
       <section id="screen-play" class="play-section is-guessing">
         <!-- 出題エリア（推測時） -->
         <div id="stage-guess" class="stage-box">
@@ -37,7 +39,7 @@
             </div>
           </div>
           <div class="flag-caption-row">
-            <span id="country-label" class="country-label">🏳️ ---</span>
+            <span id="country-label" class="country-label">---</span>
             <span class="guess-hint">ピンの色を選ぼう</span>
           </div>
         </div>
@@ -61,8 +63,11 @@
             </figure>
           </div>
           <div class="flag-caption-row">
-            <span id="reveal-country-label" class="country-label">🏳️ ---</span>
-            <span id="reveal-tag" class="reveal-tag">答え合わせ</span>
+            <span id="reveal-country-label" class="country-label">---</span>
+            <div class="reveal-caption-badges">
+              <span id="badge-country-best" class="badge-country-best hidden">この国の自己ベスト更新！</span>
+              <span id="reveal-tag" class="reveal-tag">答え合わせ</span>
+            </div>
           </div>
         </div>
 
@@ -95,10 +100,10 @@
           </div>
         </div>
 
-        <!-- Excel標準10色パレット（5列 × 2段） -->
-        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="基本10色パレット"></div>
+        <!-- 16色パレット（Excel標準10色＋国旗頻出6色 / 4列×4段） -->
+        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="16色パレット"></div>
 
-        <!-- 横型RGB微調整スライダー -->
+        <!-- 横型RGB微調整スライダー（数値非表示） -->
         <div id="rgb-sliders" class="rgb-sliders">
           <div class="rgb-row" data-channel="r">
             <span class="rgb-ch-badge ch-r">R</span>
@@ -109,7 +114,6 @@
               <div id="thumb-r" class="rgb-thumb" aria-hidden="true"></div>
               <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R (赤) レバー" />
             </div>
-            <code id="readout-r" class="rgb-readout">128/128</code>
           </div>
 
           <div class="rgb-row" data-channel="g">
@@ -121,7 +125,6 @@
               <div id="thumb-g" class="rgb-thumb" aria-hidden="true"></div>
               <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G (緑) レバー" />
             </div>
-            <code id="readout-g" class="rgb-readout">128/128</code>
           </div>
 
           <div class="rgb-row" data-channel="b">
@@ -133,7 +136,6 @@
               <div id="thumb-b" class="rgb-thumb" aria-hidden="true"></div>
               <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B (青) レバー" />
             </div>
-            <code id="readout-b" class="rgb-readout">128/128</code>
           </div>
         </div>
 
@@ -145,24 +147,51 @@
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
-            <span id="final-mode-date" class="final-date-badge">DAILY · 2026/12/07</span>
-            <span id="final-played-note" class="final-played-note hidden">本日プレイ済み</span>
+            <span class="final-date-badge">RANDOM 3問チャレンジ</span>
+            <span id="badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
           </div>
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
-            <span class="final-max">/ 25,000 pt</span>
+            <span class="final-max">/ 15,000 pt</span>
           </div>
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
           </div>
-          <div class="final-title-row">
-            <span class="final-title-label">色覚称号</span>
-            <span id="final-rank-title" class="final-rank-title">---</span>
+          <div class="final-rank-box">
+            <div class="final-title-row">
+              <span class="final-title-label">称号ランク</span>
+              <span id="final-rank-title" class="final-rank-title">---</span>
+            </div>
+            <p id="final-rank-comment" class="final-rank-comment">---</p>
           </div>
         </div>
 
+        <!-- 3問振り返りリスト（SVGミニ国旗・絵文字なし） -->
         <div id="final-list" class="final-list"></div>
 
+        <!-- 世界ランキング挑戦・登録案内 -->
+        <div id="ranking-qualify-box" class="ranking-qualify-box">
+          <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
+            <div class="ranking-qualify-head">祝・国旗博士以上！世界TOP10に挑戦</div>
+            <div class="ranking-input-row">
+              <input
+                id="input-player-name"
+                type="text"
+                class="ranking-name-input"
+                placeholder="ニックネーム（全角10 / 半角20字）"
+                autocomplete="nickname"
+              />
+              <span id="name-width-counter" class="name-width-counter">0/20</span>
+            </div>
+            <button id="btn-submit-ranking" type="button" class="btn-register-rank">ランキングに登録</button>
+            <p id="ranking-submit-status" class="ranking-submit-status hidden"></p>
+          </div>
+          <div id="ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
+            <p id="ranking-encourage-text" class="ranking-encourage-text"></p>
+          </div>
+        </div>
+
+        <!-- SNSシェア -->
         <div class="share-actions">
           <a
             id="btn-share-x"
@@ -175,15 +204,62 @@
         </div>
         <p id="copy-feedback" class="copy-feedback hidden" role="status">クリップボードにコピーしました！</p>
 
-        <div class="final-bottom-actions">
-          <button id="btn-endless" type="button" class="btn-primary">エンドレス（ランダム5問）で遊ぶ</button>
-          <button id="btn-back-daily" type="button" class="btn-secondary hidden">今日のデイリー結果を見る</button>
-        </div>
+        <button id="btn-play-again" type="button" class="btn-primary">もう一度遊ぶ（ランダム3問）</button>
       </section>
     </main>
   </div>
 
-  <script src="flags.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <!-- マイ記録モーダル -->
+  <div id="modal-records" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-records-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-records-title" class="modal-title">📖 マイ記録</h2>
+        <button id="btn-close-records" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="records-stats-grid">
+        <div class="stat-tile">
+          <span class="stat-label">全体ハイスコア</span>
+          <strong id="rec-best-total" class="stat-val">0 pt</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">制覇率</span>
+          <strong id="rec-coverage" class="stat-val">0 / 80カ国</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">平均スコア</span>
+          <strong id="rec-avg-score" class="stat-val">0 pt</strong>
+        </div>
+      </div>
+      <div class="records-toolbar">
+        <span class="records-subhead">国別ベスト（全80カ国）</span>
+        <div class="sort-toggle-group">
+          <button id="btn-sort-score" type="button" class="sort-btn is-active" data-sort="score">スコア順</button>
+          <button id="btn-sort-name" type="button" class="sort-btn" data-sort="name">国名順</button>
+        </div>
+      </div>
+      <div id="records-country-list" class="records-country-list"></div>
+    </div>
+  </div>
+
+  <!-- 世界ランクモーダル -->
+  <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ranking-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-ranking-title" class="modal-title">🏆 世界ランク TOP10</h2>
+        <button id="btn-close-ranking" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="ranking-countdown-banner">
+        <span>毎日 0:00 (JST) リセット ／ リセットまであと</span>
+        <strong id="ranking-countdown" class="ranking-countdown-time">--:--:--</strong>
+      </div>
+      <p id="ranking-mode-note" class="ranking-mode-note hidden"></p>
+      <div id="ranking-list" class="ranking-list"></div>
+    </div>
+  </div>
+
+  <script src="firebase-config.js?v=2"></script>
+  <script src="ranking.js?v=2"></script>
+  <script src="flags.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
