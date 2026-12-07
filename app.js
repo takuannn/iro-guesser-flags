@@ -4,30 +4,27 @@
   const TOTAL_ROUNDS = 3;
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
+  const MAX_HISTORY_ITEMS = 10;
   const CANVAS_WIDTH = 600;
   const CANVAS_HEIGHT = 450;
-  const RECORDS_STORAGE_KEY = "iro_guesser_flags_records_v1";
+  const HISTORY_STORAGE_KEY = "iro_guesser_flags_history_v1";
   const PLAYER_NAME_STORAGE_KEY = "iro_guesser_flags_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-flags/";
 
   // Excel標準10色 ＋ 国旗頻出6色 ＝ 16色パレット（4列 × 4段）
   const PALETTE_16 = [
-    // 1段目（赤・橙系）
     { name: "臙脂", hex: "#800020", rgb: { r: 128, g: 0, b: 32 } },
     { name: "濃い赤", hex: "#C00000", rgb: { r: 192, g: 0, b: 0 } },
     { name: "赤", hex: "#FF0000", rgb: { r: 255, g: 0, b: 0 } },
     { name: "純オレンジ", hex: "#FF6B00", rgb: { r: 255, g: 107, b: 0 } },
-    // 2段目（黄・緑系）
     { name: "山吹", hex: "#FFC000", rgb: { r: 255, g: 192, b: 0 } },
     { name: "黄", hex: "#FFFF00", rgb: { r: 255, g: 255, b: 0 } },
     { name: "黄緑", hex: "#92D050", rgb: { r: 146, g: 208, b: 80 } },
     { name: "緑", hex: "#00B050", rgb: { r: 0, g: 176, b: 80 } },
-    // 3段目（深緑・青系）
     { name: "深緑", hex: "#006432", rgb: { r: 0, g: 100, b: 50 } },
     { name: "空色", hex: "#6CB4EE", rgb: { r: 108, g: 180, b: 238 } },
     { name: "水色", hex: "#00B0F0", rgb: { r: 0, g: 176, b: 240 } },
     { name: "青", hex: "#0070C0", rgb: { r: 0, g: 112, b: 192 } },
-    // 4段目（紺・紫・茶系）
     { name: "ロイヤルブルー", hex: "#0038A8", rgb: { r: 0, g: 56, b: 168 } },
     { name: "濃い青", hex: "#002060", rgb: { r: 0, g: 32, b: 96 } },
     { name: "紫", hex: "#7030A0", rgb: { r: 112, g: 48, b: 160 } },
@@ -64,8 +61,8 @@
 
   // DOM Elements
   const hudProgress = document.getElementById("hud-progress");
-  const hudScore = document.getElementById("hud-score");
-  const btnOpenRecords = document.getElementById("btn-open-records");
+  const hudBest = document.getElementById("hud-best");
+  const btnOpenHistory = document.getElementById("btn-open-history");
   const btnOpenRanking = document.getElementById("btn-open-ranking");
 
   const screenPlay = document.getElementById("screen-play");
@@ -87,7 +84,6 @@
   const fakePinFallback = document.getElementById("fake-pin-fallback");
   const realFlagImg = document.getElementById("real-flag-img");
   const revealCountryLabel = document.getElementById("reveal-country-label");
-  const badgeCountryBest = document.getElementById("badge-country-best");
   const revealTag = document.getElementById("reveal-tag");
 
   const previewGuess = document.getElementById("preview-guess");
@@ -134,10 +130,11 @@
   const finalTotal = document.getElementById("final-total");
   const finalBarFill = document.getElementById("final-bar-fill");
   const finalRankTitle = document.getElementById("final-rank-title");
-  const finalRankComment = document.getElementById("final-rank-comment");
   const finalList = document.getElementById("final-list");
 
   const rankingFormWrap = document.getElementById("ranking-form-wrap");
+  const rankingAutoWrap = document.getElementById("ranking-auto-wrap");
+  const rankingAutoText = document.getElementById("ranking-auto-text");
   const rankingEncourageWrap = document.getElementById("ranking-encourage-wrap");
   const rankingEncourageText = document.getElementById("ranking-encourage-text");
   const inputPlayerName = document.getElementById("input-player-name");
@@ -151,14 +148,9 @@
   const btnPlayAgain = document.getElementById("btn-play-again");
 
   // Modals
-  const modalRecords = document.getElementById("modal-records");
-  const btnCloseRecords = document.getElementById("btn-close-records");
-  const recBestTotal = document.getElementById("rec-best-total");
-  const recCoverage = document.getElementById("rec-coverage");
-  const recAvgScore = document.getElementById("rec-avg-score");
-  const btnSortScore = document.getElementById("btn-sort-score");
-  const btnSortName = document.getElementById("btn-sort-name");
-  const recordsCountryList = document.getElementById("records-country-list");
+  const modalHistory = document.getElementById("modal-history");
+  const btnCloseHistory = document.getElementById("btn-close-history");
+  const historyList = document.getElementById("history-list");
 
   const modalRanking = document.getElementById("modal-ranking");
   const btnCloseRanking = document.getElementById("btn-close-ranking");
@@ -183,7 +175,6 @@
     selectedPaletteIndex: null,
     currentFlagData: null,
     loadToken: 0,
-    recordsSort: "score", // "score" | "name"
     latestRecord: null,
     rankingSubmittedThisRun: false,
   };
@@ -252,66 +243,50 @@
     };
   }
 
-  // --- Personal Records (localStorage) ---
-  function loadPersonalRecords() {
-    const empty = {
-      bestTotal: 0,
-      gamesPlayed: 0,
-      totalScoreSum: 0,
-      countries: {},
-    };
+  // --- Recent 10 Games History & Best Score (localStorage) ---
+  function loadHistoryStore() {
+    const empty = { bestTotal: 0, history: [] };
     try {
-      const raw = window.localStorage.getItem(RECORDS_STORAGE_KEY);
+      const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
       if (!raw) return empty;
       const parsed = JSON.parse(raw);
       return {
-        bestTotal: Number(parsed.bestTotal) || 0,
-        gamesPlayed: Number(parsed.gamesPlayed) || 0,
-        totalScoreSum: Number(parsed.totalScoreSum) || 0,
-        countries:
-          parsed.countries && typeof parsed.countries === "object"
-            ? parsed.countries
-            : {},
+        bestTotal: Number(parsed && parsed.bestTotal) || 0,
+        history: Array.isArray(parsed && parsed.history)
+          ? parsed.history.slice(0, MAX_HISTORY_ITEMS)
+          : [],
       };
     } catch (_err) {
       return empty;
     }
   }
 
-  function savePersonalRecords(records) {
+  function saveHistoryStore(store) {
     try {
       window.localStorage.setItem(
-        RECORDS_STORAGE_KEY,
-        JSON.stringify(records)
+        HISTORY_STORAGE_KEY,
+        JSON.stringify({
+          bestTotal: store.bestTotal,
+          history: store.history.slice(0, MAX_HISTORY_ITEMS),
+        })
       );
     } catch (_err) {
-      // ignore
+      // ignore storage errors
     }
   }
 
-  function recordCountryAttempt(code, score) {
-    const rec = loadPersonalRecords();
-    const prev = rec.countries[code];
-    const prevBest = prev && typeof prev.best === "number" ? prev.best : -1;
-    const isNewCountryBest = score > prevBest;
-    rec.countries[code] = {
-      best: Math.max(prevBest, score),
-      plays: (prev && Number(prev.plays) ? Number(prev.plays) : 0) + 1,
-    };
-    savePersonalRecords(rec);
-    return isNewCountryBest;
-  }
-
-  function recordGameCompletion(totalScore) {
-    const rec = loadPersonalRecords();
-    const isNewTotalBest = totalScore > rec.bestTotal;
-    if (isNewTotalBest) {
-      rec.bestTotal = totalScore;
+  function recordCompletedGame(gameEntry) {
+    const store = loadHistoryStore();
+    const hasPrior = store.history.length > 0 || store.bestTotal > 0;
+    const isNewRecord =
+      (!hasPrior && gameEntry.totalScore > 0) ||
+      (hasPrior && gameEntry.totalScore > store.bestTotal);
+    if (gameEntry.totalScore > store.bestTotal) {
+      store.bestTotal = gameEntry.totalScore;
     }
-    rec.gamesPlayed += 1;
-    rec.totalScoreSum += totalScore;
-    savePersonalRecords(rec);
-    return isNewTotalBest;
+    store.history = [gameEntry, ...store.history].slice(0, MAX_HISTORY_ITEMS);
+    saveHistoryStore(store);
+    return { isNewRecord, bestTotal: store.bestTotal };
   }
 
   function loadSavedPlayerName() {
@@ -462,39 +437,36 @@
   }
 
   function getRankInfo(totalScore) {
-    if (totalScore >= 14200) {
-      return {
-        title: "国旗マスター",
-        comment: "世界の国旗の色を完璧に記憶している頂点レベル！",
-      };
+    if (totalScore >= 14000) {
+      return { title: "国旗マスター", next: null };
     }
-    if (totalScore >= 12800) {
+    if (totalScore >= 13000) {
       return {
         title: "国旗博士",
-        comment: "細かい濃淡まで把握している国旗の専門家！",
+        next: { title: "国旗マスター", min: 14000 },
       };
     }
     if (totalScore >= 11000) {
       return {
         title: "エリート国旗戦士",
-        comment: "かなりの国旗通！あと一歩で国旗博士クラス",
+        next: { title: "国旗博士", min: 13000 },
       };
     }
-    if (totalScore >= 8800) {
+    if (totalScore >= 9000) {
       return {
         title: "熟練者",
-        comment: "世界の国旗の配色をしっかり掴んでいる実力派！",
+        next: { title: "エリート国旗戦士", min: 11000 },
       };
     }
-    if (totalScore >= 6500) {
+    if (totalScore >= 7000) {
       return {
         title: "中級者",
-        comment: "だいたい合ってる！濃淡を意識するとさらに伸びる",
+        next: { title: "熟練者", min: 9000 },
       };
     }
     return {
       title: "期待のルーキー",
-      comment: "ここから世界の国旗をマスターしていこう！",
+      next: { title: "中級者", min: 7000 },
     };
   }
 
@@ -653,7 +625,12 @@
       state.phase === "final"
         ? `${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
         : `Q${qNum} / ${TOTAL_ROUNDS}`;
-    hudScore.textContent = `${state.totalScore.toLocaleString()} pt`;
+
+    const store = loadHistoryStore();
+    const hasPlayed = store.history.length > 0 || store.bestTotal > 0;
+    hudBest.textContent = hasPlayed
+      ? `BEST ${store.bestTotal.toLocaleString()}`
+      : "BEST ---";
   }
 
   function toGrayscaleCanvas(colorImage) {
@@ -679,7 +656,6 @@
 
     stageReveal.classList.add("hidden");
     stageGuess.classList.remove("hidden");
-    badgeCountryBest.classList.add("hidden");
 
     previewReveal.classList.add("hidden");
     previewGuess.classList.remove("hidden");
@@ -721,7 +697,6 @@
       if (token !== state.loadToken) return;
       const entry = state.deck[state.roundIndex];
       const flag = entry.flag;
-      // 問題画面では国旗絵文字を表示しない（色バレ防止）
       countryLabel.textContent = flag.name;
 
       try {
@@ -782,7 +757,6 @@
     const targetRgb = { ...pin.rgb };
     const guessRgb = { ...state.guessRgb };
     const res = calculateScore(targetRgb, guessRgb);
-    const isCountryBest = recordCountryAttempt(flag.code, res.score);
 
     state.totalScore += res.score;
     state.history.push({
@@ -790,10 +764,10 @@
       name: flag.name,
       guessRgb,
       targetRgb,
+      guessHex: rgbToHex(guessRgb),
+      targetHex: rgbToHex(targetRgb),
       score: res.score,
     });
-
-    updateHeader();
 
     screenPlay.classList.remove("is-guessing");
     screenPlay.classList.add("is-revealed");
@@ -801,7 +775,6 @@
     stageGuess.classList.add("hidden");
     stageReveal.classList.remove("hidden");
     revealCountryLabel.textContent = flag.name;
-    badgeCountryBest.classList.toggle("hidden", !isCountryBest);
     revealTag.textContent = res.score === MAX_ROUND_SCORE ? "PERFECT!" : "答え合わせ";
     renderCompareFlags(state.currentFlagData, targetRgb, guessRgb);
 
@@ -873,8 +846,7 @@
       `🏆 ${record.totalScore.toLocaleString()} / ${MAX_TOTAL_SCORE.toLocaleString()} pt【${record.rankTitle}】`,
     ];
 
-    // シェアテキスト内には国旗絵文字を付与（ネタバレなし・3問構成）
-    for (const item of record.history) {
+    for (const item of record.rounds) {
       const emoji = countryCodeToEmoji(item.code);
       const blocks = scoreToEmojiBlocks(item.score);
       const scoreLabel =
@@ -899,7 +871,7 @@
     nameWidthCounter.textContent = `${w}/${Ranking.MAX_NAME_WIDTH}`;
   }
 
-  function renderFinalScreen(record, isNewRecord) {
+  async function renderFinalScreen(record, isNewRecord) {
     state.phase = "final";
     state.latestRecord = record;
     state.rankingSubmittedThisRun = false;
@@ -915,11 +887,9 @@
     finalBarFill.style.width = `${pct}%`;
 
     finalRankTitle.textContent = record.rankTitle;
-    finalRankComment.textContent = record.rankComment;
 
-    // 振り返りリスト：国旗絵文字は使わずSVG国旗サムネイルを使用
     finalList.innerHTML = "";
-    for (const item of record.history) {
+    for (const item of record.rounds) {
       const row = document.createElement("div");
       row.className = "final-row";
 
@@ -937,9 +907,9 @@
       const joined = document.createElement("div");
       joined.className = "final-mini-joined";
       const gHalf = document.createElement("div");
-      gHalf.style.backgroundColor = rgbStr(item.guessRgb);
+      gHalf.style.backgroundColor = item.guessHex;
       const tHalf = document.createElement("div");
-      tHalf.style.backgroundColor = rgbStr(item.targetRgb);
+      tHalf.style.backgroundColor = item.targetHex;
       joined.append(gHalf, tHalf);
 
       const scoreEl = document.createElement("span");
@@ -950,43 +920,83 @@
       finalList.appendChild(row);
     }
 
-    // 世界ランキング挑戦資格（国旗博士 12,800 pt 以上限定）
-    if (record.totalScore >= Ranking.MIN_QUALIFY_SCORE) {
+    const shareText = buildShareText(record);
+    btnShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+      shareText
+    )}`;
+    btnCopyResult.dataset.shareText = shareText;
+
+    // 世界ランキング資格判定（14,000 pt 国旗マスター以上のみ）
+    rankingFormWrap.classList.add("hidden");
+    rankingAutoWrap.classList.add("hidden");
+    rankingEncourageWrap.classList.add("hidden");
+
+    if (record.totalScore < Ranking.MIN_QUALIFY_SCORE) {
+      rankingEncourageWrap.classList.remove("hidden");
+      const next = record.nextRank || { title: "国旗マスター", min: Ranking.MIN_QUALIFY_SCORE };
+      const needed = next.min - record.totalScore;
+      rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で『${next.title}』昇格！`;
+      return;
+    }
+
+    const todayReg = Ranking.getTodayRegistration();
+    const myPlayerId = Ranking.getPlayerId();
+    if (!todayReg || todayReg.playerId !== myPlayerId) {
       rankingFormWrap.classList.remove("hidden");
-      rankingEncourageWrap.classList.add("hidden");
       rankingSubmitStatus.classList.add("hidden");
       btnSubmitRanking.disabled = false;
-      btnSubmitRanking.textContent = "ランキングに登録";
+      btnSubmitRanking.textContent = "世界ランクに登録";
       inputPlayerName.disabled = false;
       inputPlayerName.value = Ranking.clampDisplayWidth(
         loadSavedPlayerName(),
         Ranking.MAX_NAME_WIDTH
       );
       updateNameWidthCounter();
-    } else {
-      rankingFormWrap.classList.add("hidden");
-      rankingEncourageWrap.classList.remove("hidden");
-      const needed = Ranking.MIN_QUALIFY_SCORE - record.totalScore;
-      rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で『国旗博士』昇格＆世界ランキング挑戦権！`;
+      return;
     }
 
-    const shareText = buildShareText(record);
-    btnShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-      shareText
-    )}`;
-    btnCopyResult.dataset.shareText = shareText;
+    // 当日登録済みの同一キャッシュ：名前入力なしで自動比較＆記録上書き
+    rankingAutoWrap.classList.remove("hidden");
+    if (record.totalScore > todayReg.score) {
+      rankingAutoText.textContent = "世界ランキングの記録を更新中...";
+      const res = await Ranking.autoUpdateDailyRankingIfHigher({
+        score: record.totalScore,
+        title: record.rankTitle,
+      });
+      if (res.ok && !res.skipped) {
+        rankingAutoText.textContent = `世界ランキングの記録を更新しました！（登録名：${res.name}）`;
+      } else {
+        rankingAutoText.textContent =
+          "通信エラーのため記録更新を送信できませんでした。";
+      }
+    } else {
+      rankingAutoText.textContent = `本日の世界ランキング登録済み（登録名：${todayReg.name} ／ 最高 ${todayReg.score.toLocaleString()} pt）`;
+    }
   }
 
   function finishGame() {
     const rank = getRankInfo(state.totalScore);
-    const isNewRecord = recordGameCompletion(state.totalScore);
-    const record = {
+    const rounds = state.history.map((item) => ({
+      code: item.code,
+      name: item.name,
+      guessHex: item.guessHex,
+      targetHex: item.targetHex,
+      score: item.score,
+    }));
+    const gameEntry = {
+      playedAt: Date.now(),
       totalScore: state.totalScore,
       rankTitle: rank.title,
-      rankComment: rank.comment,
-      history: state.history.slice(),
+      rounds,
     };
-    renderFinalScreen(record, isNewRecord);
+    const { isNewRecord } = recordCompletedGame(gameEntry);
+    renderFinalScreen(
+      {
+        ...gameEntry,
+        nextRank: rank.next,
+      },
+      isNewRecord
+    );
   }
 
   function startNewGame() {
@@ -1001,72 +1011,95 @@
     startRound();
   }
 
-  // --- Modals: マイ記録 & 世界ランク ---
-  function renderRecordsModal() {
-    const rec = loadPersonalRecords();
-    const playedCodes = Object.keys(rec.countries).filter(
-      (c) => rec.countries[c] && rec.countries[c].plays > 0
-    );
-    const avg =
-      rec.gamesPlayed > 0 ? Math.round(rec.totalScoreSum / rec.gamesPlayed) : 0;
+  // --- Modals: 直近10ゲーム履歴 & 世界ランク ---
+  function formatPlayedAt(ts) {
+    const d = new Date(ts);
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${mm}/${dd} ${hh}:${mi}`;
+  }
 
-    recBestTotal.textContent = `${rec.bestTotal.toLocaleString()} pt`;
-    recCoverage.textContent = `${playedCodes.length} / ${FLAGS.length}カ国`;
-    recAvgScore.textContent = `${avg.toLocaleString()} pt`;
+  function renderHistoryModal() {
+    const { history } = loadHistoryStore();
+    historyList.innerHTML = "";
 
-    btnSortScore.classList.toggle("is-active", state.recordsSort === "score");
-    btnSortName.classList.toggle("is-active", state.recordsSort === "name");
-
-    const rows = FLAGS.map((flag) => {
-      const stats = rec.countries[flag.code];
-      const hasPlayed = stats && typeof stats.best === "number" && stats.best >= 0;
-      return {
-        code: flag.code,
-        name: flag.name,
-        best: hasPlayed ? stats.best : -1,
-      };
-    });
-
-    if (state.recordsSort === "score") {
-      rows.sort(
-        (a, b) => b.best - a.best || a.name.localeCompare(b.name, "ja")
-      );
-    } else {
-      rows.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    if (!history || history.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "ranking-empty";
+      empty.textContent = "プレイ履歴がありません";
+      historyList.appendChild(empty);
+      return;
     }
 
-    recordsCountryList.innerHTML = "";
-    for (const r of rows) {
-      const row = document.createElement("div");
-      row.className =
-        r.best >= 0 ? "record-country-row" : "record-country-row is-unplayed";
+    for (const game of history) {
+      const card = document.createElement("div");
+      card.className = "history-card";
 
-      const img = document.createElement("img");
-      img.className = "record-flag-img";
-      img.src = `assets/flags/${r.code}.svg`;
-      img.alt = r.name;
-      img.loading = "lazy";
+      const head = document.createElement("div");
+      head.className = "history-card-head";
 
-      const nameEl = document.createElement("span");
-      nameEl.className = "record-country-name";
-      nameEl.textContent = r.name;
+      const dateEl = document.createElement("span");
+      dateEl.className = "history-date";
+      dateEl.textContent = formatPlayedAt(game.playedAt || Date.now());
 
-      const scoreEl = document.createElement("span");
-      scoreEl.className = "record-country-score";
-      scoreEl.textContent = r.best >= 0 ? `${r.best.toLocaleString()} pt` : "未挑戦";
+      const right = document.createElement("div");
+      right.className = "history-head-right";
+      const rankPill = document.createElement("span");
+      rankPill.className = "history-rank-pill";
+      rankPill.textContent = game.rankTitle || "---";
+      const totalEl = document.createElement("span");
+      totalEl.className = "history-total";
+      totalEl.textContent = `${Number(game.totalScore || 0).toLocaleString()} pt`;
+      right.append(rankPill, totalEl);
 
-      row.append(img, nameEl, scoreEl);
-      recordsCountryList.appendChild(row);
+      head.append(dateEl, right);
+
+      const roundsWrap = document.createElement("div");
+      roundsWrap.className = "history-rounds";
+
+      for (const r of game.rounds || []) {
+        const rRow = document.createElement("div");
+        rRow.className = "history-round-row";
+
+        const img = document.createElement("img");
+        img.className = "history-flag-img";
+        img.src = `assets/flags/${r.code}.svg`;
+        img.alt = r.name;
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "history-country-name";
+        nameEl.textContent = r.name;
+
+        const joined = document.createElement("div");
+        joined.className = "history-mini-joined";
+        const gHalf = document.createElement("div");
+        gHalf.style.backgroundColor = r.guessHex;
+        const tHalf = document.createElement("div");
+        tHalf.style.backgroundColor = r.targetHex;
+        joined.append(gHalf, tHalf);
+
+        const sEl = document.createElement("span");
+        sEl.className = "history-round-score";
+        sEl.textContent = `${Number(r.score || 0).toLocaleString()} pt`;
+
+        rRow.append(img, nameEl, joined, sEl);
+        roundsWrap.appendChild(rRow);
+      }
+
+      card.append(head, roundsWrap);
+      historyList.appendChild(card);
     }
   }
 
-  function openRecordsModal() {
-    renderRecordsModal();
-    modalRecords.classList.remove("hidden");
+  function openHistoryModal() {
+    renderHistoryModal();
+    modalHistory.classList.remove("hidden");
   }
 
-  function closeRecordsModal() {
-    modalRecords.classList.add("hidden");
+  function closeHistoryModal() {
+    modalHistory.classList.add("hidden");
   }
 
   function renderRankingEntries(res) {
@@ -1091,10 +1124,14 @@
       return;
     }
 
+    const myId = Ranking.getPlayerId();
     res.entries.forEach((entry, idx) => {
       const pos = idx + 1;
+      const isSelf = entry.playerId && entry.playerId === myId;
       const row = document.createElement("div");
-      row.className = `ranking-row${pos <= 3 ? ` rank-${pos}` : ""}`;
+      row.className = `ranking-row${pos <= 3 ? ` rank-${pos}` : ""}${
+        isSelf ? " is-self" : ""
+      }`;
 
       const posEl = document.createElement("span");
       posEl.className = "ranking-pos";
@@ -1109,6 +1146,12 @@
       titleEl.className = "ranking-user-title";
       titleEl.textContent = entry.title;
       userCol.append(nameEl, titleEl);
+      if (isSelf) {
+        const youEl = document.createElement("span");
+        youEl.className = "ranking-you-pill";
+        youEl.textContent = "YOU";
+        userCol.appendChild(youEl);
+      }
 
       const scoreEl = document.createElement("span");
       scoreEl.className = "ranking-user-score";
@@ -1170,19 +1213,10 @@
 
   btnPlayAgain.addEventListener("click", startNewGame);
 
-  btnOpenRecords.addEventListener("click", openRecordsModal);
-  btnCloseRecords.addEventListener("click", closeRecordsModal);
-  modalRecords.addEventListener("click", (e) => {
-    if (e.target === modalRecords) closeRecordsModal();
-  });
-
-  btnSortScore.addEventListener("click", () => {
-    state.recordsSort = "score";
-    renderRecordsModal();
-  });
-  btnSortName.addEventListener("click", () => {
-    state.recordsSort = "name";
-    renderRecordsModal();
+  btnOpenHistory.addEventListener("click", openHistoryModal);
+  btnCloseHistory.addEventListener("click", closeHistoryModal);
+  modalHistory.addEventListener("click", (e) => {
+    if (e.target === modalHistory) closeHistoryModal();
   });
 
   btnOpenRanking.addEventListener("click", () => openRankingModal(null));
@@ -1219,7 +1253,7 @@
       openRankingModal(res);
     } else {
       btnSubmitRanking.disabled = false;
-      btnSubmitRanking.textContent = "ランキングに登録";
+      btnSubmitRanking.textContent = "世界ランクに登録";
       rankingSubmitStatus.textContent =
         "通信エラーのため登録できませんでした。時間を置いて再試行してください。";
       rankingSubmitStatus.classList.remove("hidden");
@@ -1260,7 +1294,9 @@
     buildShareText,
     getRankInfo,
     buildRoundFeedback,
-    loadPersonalRecords,
+    loadHistoryStore,
+    recordCompletedGame,
+    renderFinalScreen,
   });
 
   // Boot directly into Q1 / 3

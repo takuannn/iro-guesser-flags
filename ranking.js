@@ -2,11 +2,13 @@
   "use strict";
 
   const COLLECTION_NAME = "daily_rankings";
-  const MIN_QUALIFY_SCORE = 12800;
+  const MIN_QUALIFY_SCORE = 14000;
   const MAX_TOTAL_SCORE = 15000;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const LOCAL_RANK_PREFIX = "iro_guesser_flags_local_ranking_";
+  const PLAYER_ID_KEY = "iro_guesser_flags_player_id";
+  const DAILY_REG_PREFIX = "iro_guesser_flags_daily_reg_";
 
   const cacheByDate = new Map();
   let sdkPromise = null;
@@ -28,6 +30,64 @@
     const mm = String(Math.floor((remSec % 3600) / 60)).padStart(2, "0");
     const ss = String(remSec % 60).padStart(2, "0");
     return `${hh}:${mm}:${ss}`;
+  }
+
+  function generateUuidV4() {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return crypto.randomUUID();
+    }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === "x" ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function getPlayerId() {
+    try {
+      const existing = window.localStorage.getItem(PLAYER_ID_KEY);
+      if (existing && existing.length >= 8 && existing.length <= 64) {
+        return existing;
+      }
+      const created = generateUuidV4();
+      window.localStorage.setItem(PLAYER_ID_KEY, created);
+      return created;
+    } catch (_err) {
+      return generateUuidV4();
+    }
+  }
+
+  function getTodayRegistration(dateKey = getJstDateKey()) {
+    try {
+      const raw = window.localStorage.getItem(`${DAILY_REG_PREFIX}${dateKey}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (
+        !parsed ||
+        typeof parsed.playerId !== "string" ||
+        typeof parsed.name !== "string" ||
+        typeof parsed.score !== "number"
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function saveTodayRegistration(dateKey, info) {
+    try {
+      window.localStorage.setItem(
+        `${DAILY_REG_PREFIX}${dateKey}`,
+        JSON.stringify(info)
+      );
+    } catch (_err) {
+      // ignore storage errors
+    }
   }
 
   function isHalfWidthCodePoint(cp) {
@@ -100,20 +160,45 @@
 
   function normalizeEntries(rawEntries) {
     if (!Array.isArray(rawEntries)) return [];
-    return rawEntries
-      .filter(
-        (e) =>
-          e &&
-          typeof e.name === "string" &&
-          typeof e.score === "number" &&
-          Number.isFinite(e.score)
-      )
-      .map((e) => ({
+    const byPlayer = new Map();
+    const legacyList = [];
+
+    for (const e of rawEntries) {
+      if (
+        !e ||
+        typeof e.name !== "string" ||
+        typeof e.score !== "number" ||
+        !Number.isFinite(e.score)
+      ) {
+        continue;
+      }
+      const normalized = {
+        playerId:
+          typeof e.playerId === "string" && e.playerId.length >= 8
+            ? e.playerId.slice(0, 64)
+            : "",
         name: sanitizePlayerName(e.name),
         score: Math.round(e.score),
-        title: typeof e.title === "string" ? e.title : "国旗博士",
+        title: typeof e.title === "string" ? e.title : "国旗マスター",
         updatedAt: typeof e.updatedAt === "number" ? e.updatedAt : Date.now(),
-      }))
+      };
+
+      if (normalized.playerId) {
+        const prev = byPlayer.get(normalized.playerId);
+        if (
+          !prev ||
+          normalized.score > prev.score ||
+          (normalized.score === prev.score && normalized.updatedAt < prev.updatedAt)
+        ) {
+          byPlayer.set(normalized.playerId, normalized);
+        }
+      } else {
+        normalized.playerId = "legacy-anon";
+        legacyList.push(normalized);
+      }
+    }
+
+    return [...byPlayer.values(), ...legacyList]
       .sort((a, b) => b.score - a.score || a.updatedAt - b.updatedAt)
       .slice(0, 10);
   }
@@ -190,23 +275,33 @@
     }
 
     const dateKey = getJstDateKey();
+    const playerId = getPlayerId();
     const safeName = sanitizePlayerName(name);
     const newEntry = {
+      playerId,
       name: safeName,
       score: intScore,
-      title: typeof title === "string" ? title : "国旗博士",
+      title: typeof title === "string" ? title : "国旗マスター",
       updatedAt: Date.now(),
     };
 
     if (!isFirebaseConfigured()) {
       const current = loadLocalEntries(dateKey);
       const next = normalizeEntries([...current, newEntry]);
-      const rankIdx = next.findIndex(
-        (e) => e.updatedAt === newEntry.updatedAt && e.name === safeName && e.score === intScore
-      );
-      if (rankIdx >= 0) {
+      const rankIdx = next.findIndex((e) => e.playerId === playerId);
+      const updatedMine =
+        rankIdx >= 0 && next[rankIdx].updatedAt === newEntry.updatedAt;
+      if (updatedMine || current.length !== next.length) {
         saveLocalEntries(dateKey, next);
       }
+      saveTodayRegistration(dateKey, {
+        playerId,
+        name: safeName,
+        score: Math.max(
+          intScore,
+          (getTodayRegistration(dateKey) && getTodayRegistration(dateKey).score) || 0
+        ),
+      });
       const mode = "local_demo";
       cacheByDate.set(dateKey, { dateKey, entries: next, mode, fetchedAt: Date.now() });
       return {
@@ -216,7 +311,8 @@
         entries: next.slice(),
         dateKey,
         mode,
-        submittedName: safeName,
+        playerId,
+        name: safeName,
       };
     }
 
@@ -228,14 +324,23 @@
         const snap = await tx.get(ref);
         const current = snap.exists() ? normalizeEntries(snap.data().entries) : [];
         const next = normalizeEntries([...current, newEntry]);
-        rankIdx = next.findIndex(
-          (e) => e.updatedAt === newEntry.updatedAt && e.name === safeName && e.score === intScore
-        );
-        if (rankIdx >= 0) {
+        rankIdx = next.findIndex((e) => e.playerId === playerId);
+        const updatedMine =
+          rankIdx >= 0 && next[rankIdx].updatedAt === newEntry.updatedAt;
+        if (updatedMine) {
           tx.set(ref, { entries: next });
           return next;
         }
         return current;
+      });
+
+      saveTodayRegistration(dateKey, {
+        playerId,
+        name: safeName,
+        score: Math.max(
+          intScore,
+          (getTodayRegistration(dateKey) && getTodayRegistration(dateKey).score) || 0
+        ),
       });
 
       const mode = "firestore";
@@ -247,7 +352,8 @@
         entries: finalEntries.slice(),
         dateKey,
         mode,
-        submittedName: safeName,
+        playerId,
+        name: safeName,
       };
     } catch (_err) {
       return {
@@ -258,8 +364,32 @@
         entries: [],
         dateKey,
         mode: "offline",
+        playerId,
+        name: safeName,
       };
     }
+  }
+
+  async function autoUpdateDailyRankingIfHigher({ score, title }) {
+    const intScore = Math.round(Number(score) || 0);
+    if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
+      return { ok: false, skipped: true, reason: "below_threshold" };
+    }
+    const dateKey = getJstDateKey();
+    const playerId = getPlayerId();
+    const prev = getTodayRegistration(dateKey);
+    if (!prev || prev.playerId !== playerId) {
+      return { ok: false, skipped: true, reason: "not_registered_today" };
+    }
+    if (intScore <= prev.score) {
+      return { ok: true, skipped: true, reason: "not_higher", prev };
+    }
+    const res = await submitDailyRanking({
+      name: prev.name,
+      score: intScore,
+      title,
+    });
+    return { ...res, skipped: false, name: prev.name };
   }
 
   window.IroGuesserRanking = {
@@ -267,11 +397,14 @@
     MAX_NAME_WIDTH,
     getJstDateKey,
     getJstCountdown,
+    getPlayerId,
+    getTodayRegistration,
     getDisplayWidth,
     clampDisplayWidth,
     sanitizePlayerName,
     isFirebaseConfigured,
     fetchDailyRanking,
     submitDailyRanking,
+    autoUpdateDailyRankingIfHigher,
   };
 })();

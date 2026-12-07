@@ -9,11 +9,14 @@ service cloud.firestore {
         request.resource.data.entries is list &&
         request.resource.data.entries.size() >= 1 &&
         request.resource.data.entries.size() <= 10 &&
+        request.resource.data.entries[0].playerId is string &&
+        request.resource.data.entries[0].playerId.size() >= 8 &&
+        request.resource.data.entries[0].playerId.size() <= 64 &&
         request.resource.data.entries[0].name is string &&
         request.resource.data.entries[0].name.size() >= 1 &&
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
-        request.resource.data.entries[0].score >= 12800 &&
+        request.resource.data.entries[0].score >= 14000 &&
         request.resource.data.entries[0].score <= 15000;
     }
   }

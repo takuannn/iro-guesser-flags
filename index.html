@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IRO-GUESSER -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「IRO-GUESSER -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
-      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・スコア・記録/世界ランク） -->
+      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベスト・履歴/世界ランク） -->
       <header class="top-header">
         <h1 class="app-title">IRO-GUESSER <span class="app-title-sub">-国旗編-</span></h1>
         <div class="sub-bar">
           <div class="hud-left">
             <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
-            <span id="hud-score" class="hud-chip hud-score">0 pt</span>
+            <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
           </div>
           <div class="hud-actions">
-            <button id="btn-open-records" type="button" class="nav-pill-btn">📖 マイ記録</button>
+            <button id="btn-open-history" type="button" class="nav-pill-btn">🕒 履歴</button>
             <button id="btn-open-ranking" type="button" class="nav-pill-btn">🏆 世界ランク</button>
           </div>
         </div>
@@ -64,10 +64,7 @@
           </div>
           <div class="flag-caption-row">
             <span id="reveal-country-label" class="country-label">---</span>
-            <div class="reveal-caption-badges">
-              <span id="badge-country-best" class="badge-country-best hidden">この国の自己ベスト更新！</span>
-              <span id="reveal-tag" class="reveal-tag">答え合わせ</span>
-            </div>
+            <span id="reveal-tag" class="reveal-tag">答え合わせ</span>
           </div>
         </div>
 
@@ -157,22 +154,19 @@
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
           </div>
-          <div class="final-rank-box">
-            <div class="final-title-row">
-              <span class="final-title-label">称号ランク</span>
-              <span id="final-rank-title" class="final-rank-title">---</span>
-            </div>
-            <p id="final-rank-comment" class="final-rank-comment">---</p>
+          <div class="final-title-row">
+            <span class="final-title-label">称号ランク</span>
+            <span id="final-rank-title" class="final-rank-title">---</span>
           </div>
         </div>
 
         <!-- 3問振り返りリスト（SVGミニ国旗・絵文字なし） -->
         <div id="final-list" class="final-list"></div>
 
-        <!-- 世界ランキング挑戦・登録案内 -->
+        <!-- 世界ランキング挑戦・自動更新・昇格案内 -->
         <div id="ranking-qualify-box" class="ranking-qualify-box">
           <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">祝・国旗博士以上！世界TOP10に挑戦</div>
+            <div class="ranking-qualify-head">祝・国旗マスター達成！世界TOP10に挑戦</div>
             <div class="ranking-input-row">
               <input
                 id="input-player-name"
@@ -183,8 +177,11 @@
               />
               <span id="name-width-counter" class="name-width-counter">0/20</span>
             </div>
-            <button id="btn-submit-ranking" type="button" class="btn-register-rank">ランキングに登録</button>
+            <button id="btn-submit-ranking" type="button" class="btn-register-rank">世界ランクに登録</button>
             <p id="ranking-submit-status" class="ranking-submit-status hidden"></p>
+          </div>
+          <div id="ranking-auto-wrap" class="ranking-auto-wrap hidden">
+            <p id="ranking-auto-text" class="ranking-auto-text"></p>
           </div>
           <div id="ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
             <p id="ranking-encourage-text" class="ranking-encourage-text"></p>
@@ -209,35 +206,14 @@
     </main>
   </div>
 
-  <!-- マイ記録モーダル -->
-  <div id="modal-records" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-records-title">
+  <!-- 直近10ゲーム履歴モーダル -->
+  <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="modal-records-title" class="modal-title">📖 マイ記録</h2>
-        <button id="btn-close-records" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+        <h2 id="modal-history-title" class="modal-title">🕒 直近10ゲーム履歴</h2>
+        <button id="btn-close-history" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
       </div>
-      <div class="records-stats-grid">
-        <div class="stat-tile">
-          <span class="stat-label">全体ハイスコア</span>
-          <strong id="rec-best-total" class="stat-val">0 pt</strong>
-        </div>
-        <div class="stat-tile">
-          <span class="stat-label">制覇率</span>
-          <strong id="rec-coverage" class="stat-val">0 / 80カ国</strong>
-        </div>
-        <div class="stat-tile">
-          <span class="stat-label">平均スコア</span>
-          <strong id="rec-avg-score" class="stat-val">0 pt</strong>
-        </div>
-      </div>
-      <div class="records-toolbar">
-        <span class="records-subhead">国別ベスト（全80カ国）</span>
-        <div class="sort-toggle-group">
-          <button id="btn-sort-score" type="button" class="sort-btn is-active" data-sort="score">スコア順</button>
-          <button id="btn-sort-name" type="button" class="sort-btn" data-sort="name">国名順</button>
-        </div>
-      </div>
-      <div id="records-country-list" class="records-country-list"></div>
+      <div id="history-list" class="history-list"></div>
     </div>
   </div>
 
@@ -257,9 +233,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=2"></script>
-  <script src="ranking.js?v=2"></script>
-  <script src="flags.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="firebase-config.js?v=3"></script>
+  <script src="ranking.js?v=3"></script>
+  <script src="flags.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
