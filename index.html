@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>IRO-GUESSER -国旗編-</title>
+  <meta name="description" content="モノトーンの国旗から元の色を当てるデイリーカラーチャレンジ「IRO-GUESSER -国旗編-」" />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <main class="app-card">
+      <!-- 共通ヘッダー -->
+      <header class="top-header">
+        <div class="brand-group">
+          <span class="brand-title">IRO-GUESSER</span>
+          <span class="brand-sub">国旗編</span>
+        </div>
+        <div class="hud-group">
+          <span id="hud-progress" class="hud-chip hud-progress">Q1 / 5</span>
+          <span id="hud-mode" class="hud-chip hud-mode-daily">DAILY</span>
+          <span id="hud-score" class="hud-chip hud-score">0 pt</span>
+        </div>
+      </header>
+
+      <!-- プレイ＆答え合わせ画面（即Q1開始・同一構造でシームレス切替） -->
+      <section id="screen-play" class="play-section is-guessing">
+        <!-- 出題エリア（推測時） -->
+        <div id="stage-guess" class="stage-box">
+          <div class="flag-canvas-wrap">
+            <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの国旗問題画像"></canvas>
+            <canvas id="canvas-color" width="600" height="450" class="hidden" aria-hidden="true"></canvas>
+            <div id="stage-loading" class="stage-loading">読み込み中...</div>
+            <div id="pin-marker" class="pin-marker hidden" aria-hidden="true">
+              <span class="pin-ring"></span>
+              <span class="pin-dot"></span>
+            </div>
+          </div>
+          <div class="flag-caption-row">
+            <span id="country-label" class="country-label">🏳️ ---</span>
+            <span class="guess-hint">ピンの色を選ぼう</span>
+          </div>
+        </div>
+
+        <!-- 出題エリア（答え合わせ時：偽国旗 vs 本物の国旗） -->
+        <div id="stage-reveal" class="stage-box hidden">
+          <div class="reveal-flags-grid">
+            <figure class="flag-compare-col">
+              <figcaption class="flag-compare-head">あなたの国旗</figcaption>
+              <div class="flag-thumb-frame">
+                <img id="fake-flag-img" class="flag-compare-img" alt="あなたの配色による国旗" />
+                <canvas id="fake-flag-canvas" width="600" height="450" class="flag-compare-img hidden"></canvas>
+                <div id="fake-pin-fallback" class="fake-pin-fallback hidden" aria-hidden="true"></div>
+              </div>
+            </figure>
+            <figure class="flag-compare-col">
+              <figcaption class="flag-compare-head">本物の国旗</figcaption>
+              <div class="flag-thumb-frame">
+                <img id="real-flag-img" class="flag-compare-img" alt="本物のフルカラー国旗" />
+              </div>
+            </figure>
+          </div>
+          <div class="flag-caption-row">
+            <span id="reveal-country-label" class="country-label">🏳️ ---</span>
+            <span id="reveal-tag" class="reveal-tag">答え合わせ</span>
+          </div>
+        </div>
+
+        <!-- 選択色プレビューバー（推測中） -->
+        <div id="preview-guess" class="preview-guess-wrap">
+          <div id="preview-bar" class="preview-bar" role="img" aria-label="現在選択中の色プレビュー">
+            <span class="preview-bar-label">選択中の色</span>
+          </div>
+        </div>
+
+        <!-- スコア ＆ 密着比較チップ（答え合わせ時） -->
+        <div id="preview-reveal" class="preview-reveal-wrap hidden">
+          <div class="reveal-score-row">
+            <div class="reveal-score-left">
+              <span id="round-score-num" class="round-score-num">0</span>
+              <span class="round-score-unit">pt</span>
+              <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+            </div>
+            <p id="round-feedback" class="round-feedback">---</p>
+          </div>
+          <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
+            <div id="chip-guess" class="compare-half compare-half-guess">
+              <span class="compare-role">あなた</span>
+              <code id="chip-guess-val" class="compare-code">#000000</code>
+            </div>
+            <div id="chip-target" class="compare-half compare-half-target">
+              <span class="compare-role">正解</span>
+              <code id="chip-target-val" class="compare-code">#000000</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- Excel標準10色パレット（5列 × 2段） -->
+        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="基本10色パレット"></div>
+
+        <!-- 横型RGB微調整スライダー -->
+        <div id="rgb-sliders" class="rgb-sliders">
+          <div class="rgb-row" data-channel="r">
+            <span class="rgb-ch-badge ch-r">R</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-r" class="rgb-track-bg"></div>
+              <div id="diff-band-r" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-r" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-r" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R (赤) レバー" />
+            </div>
+            <code id="readout-r" class="rgb-readout">128/128</code>
+          </div>
+
+          <div class="rgb-row" data-channel="g">
+            <span class="rgb-ch-badge ch-g">G</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-g" class="rgb-track-bg"></div>
+              <div id="diff-band-g" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-g" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-g" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G (緑) レバー" />
+            </div>
+            <code id="readout-g" class="rgb-readout">128/128</code>
+          </div>
+
+          <div class="rgb-row" data-channel="b">
+            <span class="rgb-ch-badge ch-b">B</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-b" class="rgb-track-bg"></div>
+              <div id="diff-band-b" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-b" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-b" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B (青) レバー" />
+            </div>
+            <code id="readout-b" class="rgb-readout">128/128</code>
+          </div>
+        </div>
+
+        <!-- アクションボタン -->
+        <button id="btn-action" type="button" class="btn-primary" disabled>この色で決定</button>
+      </section>
+
+      <!-- 最終リザルト画面 -->
+      <section id="screen-final" class="final-section hidden">
+        <div class="final-summary-card">
+          <div class="final-meta-row">
+            <span id="final-mode-date" class="final-date-badge">DAILY · 2026/12/07</span>
+            <span id="final-played-note" class="final-played-note hidden">本日プレイ済み</span>
+          </div>
+          <div class="final-score-line">
+            <span id="final-total" class="final-total">0</span>
+            <span class="final-max">/ 25,000 pt</span>
+          </div>
+          <div class="final-bar-track">
+            <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="final-title-row">
+            <span class="final-title-label">色覚称号</span>
+            <span id="final-rank-title" class="final-rank-title">---</span>
+          </div>
+        </div>
+
+        <div id="final-list" class="final-list"></div>
+
+        <div class="share-actions">
+          <a
+            id="btn-share-x"
+            class="btn-share-x"
+            href="https://twitter.com/intent/tweet"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Xで結果をシェア</a>
+          <button id="btn-copy-result" type="button" class="btn-copy">結果をコピー</button>
+        </div>
+        <p id="copy-feedback" class="copy-feedback hidden" role="status">クリップボードにコピーしました！</p>
+
+        <div class="final-bottom-actions">
+          <button id="btn-endless" type="button" class="btn-primary">エンドレス（ランダム5問）で遊ぶ</button>
+          <button id="btn-back-daily" type="button" class="btn-secondary hidden">今日のデイリー結果を見る</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="flags.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
