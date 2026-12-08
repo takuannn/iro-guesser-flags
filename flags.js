@@ -352,7 +352,7 @@
   function isValidTargetColor(r, g, b) {
     const lab = rgbToOklab(r, g, b);
     const C = Math.hypot(lab.a, lab.b);
-    return C >= 0.065 && lab.L >= 0.22 && lab.L <= 0.90;
+    return C >= 0.065 && lab.L >= 0.15 && lab.L <= 0.90;
   }
 
   function isValidPinColor(r, g, b) {
@@ -486,6 +486,28 @@
     return null;
   }
 
+  function shuffleFisherYates(items, rng = Math.random) {
+    const rand = typeof rng === "function" ? rng : Math.random;
+    const arr = Array.isArray(items) ? items.slice() : [];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function getUniqueCountryPool(flags = FLAGS) {
+    const byCode = new Map();
+    for (const flag of Array.isArray(flags) ? flags : []) {
+      if (!flag || !flag.code) continue;
+      const cc = String(flag.code).toLowerCase();
+      if (!byCode.has(cc)) {
+        byCode.set(cc, { ...flag, code: cc });
+      }
+    }
+    return Array.from(byCode.values());
+  }
+
   const exportsObj = {
     FLAGS,
     getFlagSvgUrls,
@@ -499,6 +521,8 @@
     isValidPinColor,
     classifyHue,
     findValidPin,
+    shuffleFisherYates,
+    getUniqueCountryPool,
   };
 
   window.IroGuesserFlags = Object.assign(window.IroGuesserFlags || {}, exportsObj);

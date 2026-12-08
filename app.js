@@ -5,9 +5,11 @@
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
   const MAX_HISTORY_ITEMS = 10;
+  const RECENT_FLAGS_MAX = 18;
   const CANVAS_WIDTH = 600;
   const CANVAS_HEIGHT = 450;
   const HISTORY_STORAGE_KEY = "iro_guesser_flags_history_v1";
+  const RECENT_FLAGS_STORAGE_KEY = "iro_guesser_flags_recent_codes_v1";
   const PLAYER_NAME_STORAGE_KEY = "iro_guesser_flags_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-flags/";
 
@@ -55,6 +57,8 @@
     recolorFlagSvg,
     rgbToOklab,
     findValidPin,
+    shuffleFisherYates,
+    getUniqueCountryPool,
   } = window.IroGuesserFlags;
 
   const Ranking = window.IroGuesserRanking;
@@ -221,67 +225,98 @@
     rankingSubmittedThisRun: false,
   };
 
-  // --- Deck Selection (Always Random 3 Unique Countries) ---
-  function shuffleArray(items) {
-    const arr = items.slice();
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
-
-  function pickBonusHue() {
-    const roll = Math.random();
-    if (roll < 0.25) return "orange";
-    if (roll < 0.5) return "cyan";
-    if (roll < 0.625) return "blue";
-    if (roll < 0.75) return "green";
-    if (roll < 0.875) return "yellow";
-    return "red";
-  }
-
-  function createRandomDeck() {
-    const rarityOrder = ["orange", "cyan", "yellow", "green", "blue", "red"];
-    const slots = [
-      "red",
-      "red",
-      "blue",
-      "blue",
-      "green",
-      "green",
-      "yellow",
-      "yellow",
-      pickBonusHue(),
-      pickBonusHue(),
-    ];
-    slots.sort((a, b) => rarityOrder.indexOf(a) - rarityOrder.indexOf(b));
-
-    const usedCodes = new Set();
-    const candidatePool = [];
-
-    for (const preferredHue of slots) {
-      let candidates = FLAGS.filter(
-        (f) => !usedCodes.has(f.code) && f.hues.includes(preferredHue)
-      );
-      if (candidates.length === 0) {
-        candidates = FLAGS.filter((f) => !usedCodes.has(f.code));
+  // --- Deck Selection (Uniform Country-Unit Fisher-Yates + 18-Country Cooldown) ---
+  function loadRecentFlagCodes() {
+    try {
+      const raw = window.localStorage.getItem(RECENT_FLAGS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const cleaned = [];
+      for (const item of parsed) {
+        const cc = String(item || "").toLowerCase();
+        if (cc && !seen.has(cc)) {
+          seen.add(cc);
+          cleaned.push(cc);
+          if (cleaned.length >= RECENT_FLAGS_MAX) break;
+        }
       }
-      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      usedCodes.add(chosen.code);
-      candidatePool.push({ flag: chosen, preferredHue });
+      return cleaned;
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function saveRecentFlagCodes(codes) {
+    try {
+      const seen = new Set();
+      const cleaned = [];
+      for (const item of Array.isArray(codes) ? codes : []) {
+        const cc = String(item || "").toLowerCase();
+        if (cc && !seen.has(cc)) {
+          seen.add(cc);
+          cleaned.push(cc);
+          if (cleaned.length >= RECENT_FLAGS_MAX) break;
+        }
+      }
+      window.localStorage.setItem(
+        RECENT_FLAGS_STORAGE_KEY,
+        JSON.stringify(cleaned)
+      );
+      return cleaned;
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function recordRecentFlagCode(code) {
+    const cc = String(code || "").toLowerCase();
+    if (!cc) return [];
+    const current = loadRecentFlagCodes().filter((c) => c !== cc);
+    return saveRecentFlagCodes([cc, ...current]);
+  }
+
+  function createRandomDeck(options = {}) {
+    const rng = typeof options.rng === "function" ? options.rng : Math.random;
+    const sourcePool = getUniqueCountryPool(options.pool || FLAGS);
+    const validCodes = new Set(sourcePool.map((f) => f.code));
+    const rawRecent = Array.isArray(options.recentCodes)
+      ? options.recentCodes
+      : loadRecentFlagCodes();
+    const recent = [];
+    const recentSet = new Set();
+
+    for (const code of rawRecent) {
+      const cc = String(code || "").toLowerCase();
+      if (validCodes.has(cc) && !recentSet.has(cc)) {
+        recentSet.add(cc);
+        recent.push(cc);
+        if (recent.length >= RECENT_FLAGS_MAX) break;
+      }
     }
 
-    const shuffledCandidates = shuffleArray(candidatePool);
-    const deck = shuffledCandidates.slice(0, TOTAL_ROUNDS);
-    const reserve = shuffledCandidates.slice(TOTAL_ROUNDS);
-    const remaining = shuffleArray(
-      FLAGS.filter((f) => !usedCodes.has(f.code))
-    ).map((flag) => ({ flag, preferredHue: null }));
+    const fresh = shuffleFisherYates(
+      sourcePool.filter((f) => !recentSet.has(f.code)),
+      rng
+    );
+    const byCode = new Map(sourcePool.map((f) => [f.code, f]));
+    const oldestFirstRecent = recent
+      .slice()
+      .reverse()
+      .map((cc) => byCode.get(cc))
+      .filter(Boolean);
+
+    // 未出題国を優先し、3問未満の場合のみ直近履歴の古い順から解除して3カ国を確保
+    const ordered = [...fresh, ...oldestFirstRecent];
+    const deck = ordered
+      .slice(0, TOTAL_ROUNDS)
+      .map((flag) => ({ flag, preferredHue: null }));
+    const shuffledPool = ordered.map((flag) => ({ flag, preferredHue: null }));
 
     return {
       deck,
-      shuffledPool: [...deck, ...reserve, ...remaining],
+      shuffledPool,
     };
   }
 
@@ -938,6 +973,8 @@
         pinMarker.style.top = `${pin.y * 100}%`;
         pinMarker.classList.remove("hidden");
         stageLoading.classList.add("hidden");
+
+        recordRecentFlagCode(flag.code);
 
         state.currentFlagData = {
           flag,
@@ -1685,6 +1722,10 @@
     getSvgIntrinsicSize,
     fitCanvasSize,
     startRound,
+    loadRecentFlagCodes,
+    saveRecentFlagCodes,
+    recordRecentFlagCode,
+    RECENT_FLAGS_MAX,
   });
 
   // Boot directly into Q1 / 3
