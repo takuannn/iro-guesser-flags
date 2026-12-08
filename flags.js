@@ -387,7 +387,14 @@
     return "purple";
   }
 
-  function findValidPin(imageData, w, h, preferredHue = null, rng = Math.random) {
+  function findValidPin(
+    imageData,
+    w,
+    h,
+    preferredHue = null,
+    rng = Math.random,
+    excludedHues = null
+  ) {
     const rand = typeof rng === "function" ? rng : Math.random;
     const data = imageData.data;
     const margin = 24;
@@ -465,6 +472,17 @@
           });
           if (matching.length > 0) {
             pool = matching;
+          }
+        } else if (excludedHues) {
+          const excludedSet = new Set(excludedHues);
+          if (excludedSet.size > 0) {
+            const nonExcluded = candidateBuckets.filter((bkt) => {
+              const sample = bkt[0];
+              return !excludedSet.has(classifyHue(sample.r, sample.g, sample.b));
+            });
+            if (nonExcluded.length > 0) {
+              pool = nonExcluded;
+            }
           }
         }
 

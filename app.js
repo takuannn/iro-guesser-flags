@@ -217,6 +217,7 @@
     roundIndex: 0,
     totalScore: 0,
     history: [],
+    usedHues: [],
     guessRgb: { r: 128, g: 128, b: 128 },
     selectedPaletteIndex: null,
     currentFlagData: null,
@@ -956,17 +957,21 @@
         colorCtx.drawImage(img, 0, 0, w, h);
         const colorImage = colorCtx.getImageData(0, 0, w, h);
 
+        const excludedHues = state.usedHues.slice(0, state.roundIndex);
         const pin = findValidPin(
           colorImage,
           w,
           h,
           entry.preferredHue,
-          Math.random
+          Math.random,
+          excludedHues
         );
 
         if (!pin) {
           throw new Error(`No valid chromatic pin found for ${flag.code}`);
         }
+
+        state.usedHues[state.roundIndex] = pin.hue;
 
         toGrayscaleCanvas(colorImage, w, h);
         pinMarker.style.left = `${pin.x * 100}%`;
@@ -1282,6 +1287,7 @@
     state.roundIndex = 0;
     state.totalScore = 0;
     state.history = [];
+    state.usedHues = [];
     state.latestRecord = null;
     const { deck, shuffledPool } = createRandomDeck();
     state.deck = deck;
