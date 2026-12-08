@@ -2,7 +2,7 @@
   "use strict";
 
   const DEFAULT_COLLECTION_NAME = "weekly_rankings";
-  const MIN_QUALIFY_SCORE = 14000;
+  const MIN_QUALIFY_SCORE = 13000;
   const MAX_TOTAL_SCORE = 15000;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
@@ -220,7 +220,7 @@
             : "",
         name: sanitizePlayerName(e.name),
         score: Math.round(e.score),
-        title: typeof e.title === "string" ? e.title : "国旗マスター",
+        title: typeof e.title === "string" ? e.title : "国旗博士",
         updatedAt: typeof e.updatedAt === "number" ? e.updatedAt : Date.now(),
       };
 
@@ -412,7 +412,7 @@
       playerId,
       name: safeName,
       score: intScore,
-      title: typeof title === "string" ? title : "国旗マスター",
+      title: typeof title === "string" ? title : "国旗博士",
       updatedAt: Date.now(),
     };
 

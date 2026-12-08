@@ -16,7 +16,7 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() >= 1 &&
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
-        request.resource.data.entries[0].score >= 14000 &&
+        request.resource.data.entries[0].score >= 13000 &&
         request.resource.data.entries[0].score <= 15000;
       allow update: if
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
@@ -32,7 +32,7 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() >= 1 &&
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
-        request.resource.data.entries[0].score >= 14000 &&
+        request.resource.data.entries[0].score >= 13000 &&
         request.resource.data.entries[0].score <= 15000;
     }
   }

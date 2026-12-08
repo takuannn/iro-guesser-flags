@@ -178,33 +178,21 @@ body {
 
 .pin-marker {
   position: absolute;
-  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 38px;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
   pointer-events: none;
   z-index: 4;
+  line-height: 0;
 }
 
-.pin-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 0 0 2px #0f172a, 0 2px 6px rgba(15, 23, 42, 0.45);
-}
-
-.pin-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: var(--accent);
-  border: 1.5px solid #ffffff;
+.pin-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
 .flag-caption-row {
@@ -369,17 +357,6 @@ body {
   padding: 1px 6px;
   border-radius: 999px;
   letter-spacing: 0.04em;
-}
-
-.round-feedback {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-align: right;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .compare-joined {

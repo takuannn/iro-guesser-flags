@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IRO-GUESSER -国旗編-</title>
-  <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「IRO-GUESSER -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <title>Iro-Guesser -国旗編-</title>
+  <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「Iro-Guesser -国旗編-」" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
       <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベストのみ） -->
       <header class="top-header">
-        <h1 class="app-title">IRO-GUESSER <span class="app-title-sub">-国旗編-</span></h1>
+        <h1 class="app-title">Iro-Guesser <span class="app-title-sub">-国旗編-</span></h1>
         <div class="sub-bar">
           <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
           <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
@@ -28,15 +28,23 @@
               <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの国旗問題画像"></canvas>
               <canvas id="canvas-color" width="600" height="450" class="hidden" aria-hidden="true"></canvas>
               <div id="pin-marker" class="pin-marker hidden" aria-hidden="true">
-                <span class="pin-ring"></span>
-                <span class="pin-dot"></span>
+                <svg class="pin-svg" viewBox="0 0 28 38" width="28" height="38" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                  <path
+                    d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.6 12.5 23 12.5 23S26.5 23.6 26.5 14C26.5 7.1 20.9 1.5 14 1.5z"
+                    fill="#FBBC04"
+                    stroke="#1E293B"
+                    stroke-width="2"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="14" cy="13.5" r="4.5" fill="#1E293B" />
+                </svg>
               </div>
             </div>
             <div id="stage-loading" class="stage-loading">読み込み中...</div>
           </div>
           <div class="flag-caption-row">
             <span id="country-label" class="country-label">---</span>
-            <span class="guess-hint">ピンの色を選ぼう</span>
+            <span class="guess-hint">ピンが刺さった場所の色を当てよう</span>
           </div>
         </div>
 
@@ -83,7 +91,6 @@
               <span class="round-score-unit">pt</span>
               <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
             </div>
-            <p id="round-feedback" class="round-feedback">---</p>
           </div>
           <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
             <div id="chip-guess" class="compare-half compare-half-guess">
@@ -144,7 +151,7 @@
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
-            <span class="final-date-badge">RANDOM 3問チャレンジ</span>
+            <span class="final-date-badge">3問チャレンジ</span>
             <span id="badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
           </div>
           <div class="final-score-line">
@@ -166,7 +173,7 @@
         <!-- ウィークリー世界ランキング挑戦・自動更新・ロック・昇格案内 -->
         <div id="ranking-qualify-box" class="ranking-qualify-box">
           <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">祝・国旗マスター達成！今週の世界TOP10に挑戦</div>
+            <div class="ranking-qualify-head">今週の世界TOP10ランキングに挑戦！</div>
             <div class="ranking-input-row">
               <input
                 id="input-player-name"
@@ -259,7 +266,6 @@
               <span class="round-score-unit">pt</span>
               <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
             </div>
-            <p id="history-detail-feedback" class="round-feedback">---</p>
           </div>
           <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
             <div id="history-chip-guess" class="compare-half compare-half-guess">
@@ -323,9 +329,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=4"></script>
-  <script src="ranking.js?v=4"></script>
-  <script src="flags.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="firebase-config.js?v=5"></script>
+  <script src="ranking.js?v=5"></script>
+  <script src="flags.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

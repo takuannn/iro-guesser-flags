@@ -91,7 +91,6 @@
   const previewReveal = document.getElementById("preview-reveal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
-  const roundFeedback = document.getElementById("round-feedback");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
@@ -165,7 +164,6 @@
   const historyDetailTag = document.getElementById("history-detail-tag");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
-  const historyDetailFeedback = document.getElementById("history-detail-feedback");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
@@ -1012,7 +1010,6 @@
     previewReveal.classList.remove("hidden");
     roundScoreNum.textContent = res.score.toLocaleString();
     badgePerfect.classList.toggle("hidden", res.score !== MAX_ROUND_SCORE);
-    roundFeedback.textContent = feedback;
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
     chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -1062,7 +1059,7 @@
 
   function buildShareText(record) {
     const lines = [
-      "IRO-GUESSER -国旗編-",
+      "Iro-Guesser -国旗編-",
       `🏆 ${record.totalScore.toLocaleString()} / ${MAX_TOTAL_SCORE.toLocaleString()} pt【${record.rankTitle}】`,
     ];
 
@@ -1076,7 +1073,7 @@
       lines.push(`${emoji} ${blocks} (${scoreLabel})`);
     }
 
-    lines.push("#IROGUESSER");
+    lines.push("#IroGuesser");
     lines.push(getSharePublicUrl());
     return lines.join("\n");
   }
@@ -1169,12 +1166,8 @@
 
     if (record.totalScore < Ranking.MIN_QUALIFY_SCORE) {
       rankingEncourageWrap.classList.remove("hidden");
-      const next = record.nextRank || {
-        title: "国旗マスター",
-        min: Ranking.MIN_QUALIFY_SCORE,
-      };
-      const needed = next.min - record.totalScore;
-      rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で『${next.title}』昇格！`;
+      const needed = Ranking.MIN_QUALIFY_SCORE - record.totalScore;
+      rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で昇格＆世界ランク挑戦権！`;
       return;
     }
 
@@ -1317,7 +1310,6 @@
       "hidden",
       detail.score !== MAX_ROUND_SCORE
     );
-    historyDetailFeedback.textContent = detail.feedback;
 
     historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
     historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
