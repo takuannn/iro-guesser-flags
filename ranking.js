@@ -1,34 +1,75 @@
 (function () {
   "use strict";
 
-  const COLLECTION_NAME = "daily_rankings";
+  const DEFAULT_COLLECTION_NAME = "weekly_rankings";
   const MIN_QUALIFY_SCORE = 14000;
   const MAX_TOTAL_SCORE = 15000;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
-  const LOCAL_RANK_PREFIX = "iro_guesser_flags_local_ranking_";
+  const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+  const LOCAL_RANK_PREFIX = "iro_guesser_flags_local_weekly_ranking_";
   const PLAYER_ID_KEY = "iro_guesser_flags_player_id";
-  const DAILY_REG_PREFIX = "iro_guesser_flags_daily_reg_";
+  const WEEKLY_REG_PREFIX = "iro_guesser_flags_weekly_reg_";
+  const WEEKLY_LOCK_KEY = "iro_guesser_flags_weekly_lock";
+  const LOCKED_MESSAGE =
+    "満点（15,000pt）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
 
-  const cacheByDate = new Map();
+  const cacheByWeek = new Map();
   let sdkPromise = null;
 
-  function getJstDateKey(nowMs = Date.now()) {
-    const jst = new Date(nowMs + 9 * 60 * 60 * 1000);
-    const y = jst.getUTCFullYear();
-    const m = String(jst.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(jst.getUTCDate()).padStart(2, "0");
+  function getCollectionName() {
+    const cfg = window.IRO_FIREBASE_CONFIG;
+    if (
+      cfg &&
+      typeof cfg.collectionName === "string" &&
+      cfg.collectionName.trim().length > 0
+    ) {
+      return cfg.collectionName.trim();
+    }
+    return DEFAULT_COLLECTION_NAME;
+  }
+
+  // JST基準で直近の日曜日（getUTCDay() === 0）の日付文字列 YYYY-MM-DD を返す
+  function getJstWeekKey(nowMs = Date.now()) {
+    const jst = new Date(nowMs + JST_OFFSET_MS);
+    const dayOfWeek = jst.getUTCDay();
+    const sundayUtc = new Date(
+      Date.UTC(
+        jst.getUTCFullYear(),
+        jst.getUTCMonth(),
+        jst.getUTCDate() - dayOfWeek
+      )
+    );
+    const y = sundayUtc.getUTCFullYear();
+    const m = String(sundayUtc.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(sundayUtc.getUTCDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
 
-  function getJstCountdown(nowMs = Date.now()) {
-    const jstNow = nowMs + 9 * 60 * 60 * 1000;
-    const dayMs = 24 * 60 * 60 * 1000;
-    const msIntoDay = ((jstNow % dayMs) + dayMs) % dayMs;
-    const remSec = Math.max(0, Math.ceil((dayMs - msIntoDay) / 1000));
-    const hh = String(Math.floor(remSec / 3600)).padStart(2, "0");
-    const mm = String(Math.floor((remSec % 3600) / 60)).padStart(2, "0");
-    const ss = String(remSec % 60).padStart(2, "0");
+  // 次回日曜 0:00 JST までのカウントダウン文字列（24時間以上は「○日 HH:MM:SS」、未満は「HH:MM:SS」）
+  function getJstWeeklyCountdown(nowMs = Date.now()) {
+    const jst = new Date(nowMs + JST_OFFSET_MS);
+    const dayOfWeek = jst.getUTCDay();
+    const daysUntilNextSunday = 7 - dayOfWeek;
+    const nextResetJstAsUtcMs = Date.UTC(
+      jst.getUTCFullYear(),
+      jst.getUTCMonth(),
+      jst.getUTCDate() + daysUntilNextSunday,
+      0,
+      0,
+      0,
+      0
+    );
+    const diffMs = Math.max(0, nextResetJstAsUtcMs - jst.getTime());
+    const remSec = Math.max(0, Math.ceil(diffMs / 1000));
+    const days = Math.floor(remSec / 86400);
+    const remInDay = remSec % 86400;
+    const hh = String(Math.floor(remInDay / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((remInDay % 3600) / 60)).padStart(2, "0");
+    const ss = String(remInDay % 60).padStart(2, "0");
+    if (days > 0) {
+      return `${days}日 ${hh}:${mm}:${ss}`;
+    }
     return `${hh}:${mm}:${ss}`;
   }
 
@@ -60,9 +101,9 @@
     }
   }
 
-  function getTodayRegistration(dateKey = getJstDateKey()) {
+  function getWeeklyRegistration(weekId = getJstWeekKey()) {
     try {
-      const raw = window.localStorage.getItem(`${DAILY_REG_PREFIX}${dateKey}`);
+      const raw = window.localStorage.getItem(`${WEEKLY_REG_PREFIX}${weekId}`);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (
@@ -79,10 +120,10 @@
     }
   }
 
-  function saveTodayRegistration(dateKey, info) {
+  function saveWeeklyRegistration(weekId, info) {
     try {
       window.localStorage.setItem(
-        `${DAILY_REG_PREFIX}${dateKey}`,
+        `${WEEKLY_REG_PREFIX}${weekId}`,
         JSON.stringify(info)
       );
     } catch (_err) {
@@ -185,6 +226,7 @@
 
       if (normalized.playerId) {
         const prev = byPlayer.get(normalized.playerId);
+        // 真に高いスコアのときのみ上書き。同点は先着順(updatedAt小)を保護する
         if (
           !prev ||
           normalized.score > prev.score ||
@@ -203,9 +245,47 @@
       .slice(0, 10);
   }
 
-  function loadLocalEntries(dateKey) {
+  function isEntriesLocked(entries) {
+    return (
+      Array.isArray(entries) &&
+      entries.length >= 10 &&
+      Number(entries[9] && entries[9].score) >= MAX_TOTAL_SCORE
+    );
+  }
+
+  function getWeeklyLock(weekId = getJstWeekKey()) {
     try {
-      const raw = window.localStorage.getItem(`${LOCAL_RANK_PREFIX}${dateKey}`);
+      const raw = window.localStorage.getItem(WEEKLY_LOCK_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.locked !== true || parsed.weekId !== weekId) {
+        return null;
+      }
+      const entries = normalizeEntries(parsed.entries);
+      if (!isEntriesLocked(entries)) return null;
+      return { weekId, entries, locked: true };
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function saveWeeklyLock(weekId, entries) {
+    const normalized = normalizeEntries(entries);
+    if (!isEntriesLocked(normalized)) return false;
+    try {
+      window.localStorage.setItem(
+        WEEKLY_LOCK_KEY,
+        JSON.stringify({ weekId, entries: normalized, locked: true })
+      );
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function loadLocalEntries(weekId) {
+    try {
+      const raw = window.localStorage.getItem(`${LOCAL_RANK_PREFIX}${weekId}`);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return normalizeEntries(parsed && parsed.entries);
@@ -214,10 +294,10 @@
     }
   }
 
-  function saveLocalEntries(dateKey, entries) {
+  function saveLocalEntries(weekId, entries) {
     try {
       window.localStorage.setItem(
-        `${LOCAL_RANK_PREFIX}${dateKey}`,
+        `${LOCAL_RANK_PREFIX}${weekId}`,
         JSON.stringify({ entries })
       );
     } catch (_err) {
@@ -225,44 +305,80 @@
     }
   }
 
-  async function fetchDailyRanking(forceRefresh = false) {
-    const dateKey = getJstDateKey();
-    const cached = cacheByDate.get(dateKey);
+  async function fetchWeeklyRanking(forceRefresh = false) {
+    const weekId = getJstWeekKey();
+
+    // 満点10名ロック済みの場合はFirestore参照を一切行わずlocalStorage確定TOP10のみを返す
+    const lock = getWeeklyLock(weekId);
+    if (lock) {
+      const result = {
+        weekId,
+        entries: lock.entries.slice(),
+        mode: "locked_cache",
+        locked: true,
+        fromCache: true,
+      };
+      cacheByWeek.set(weekId, { ...result, fetchedAt: Date.now() });
+      return result;
+    }
+
+    const cached = cacheByWeek.get(weekId);
     if (!forceRefresh && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
       return {
-        dateKey,
+        weekId,
         entries: cached.entries.slice(),
         mode: cached.mode,
+        locked: Boolean(cached.locked),
         fromCache: true,
       };
     }
 
     if (!isFirebaseConfigured()) {
-      const entries = loadLocalEntries(dateKey);
-      const result = { dateKey, entries, mode: "local_demo", fetchedAt: Date.now() };
-      cacheByDate.set(dateKey, result);
+      const entries = loadLocalEntries(weekId);
+      const locked = isEntriesLocked(entries);
+      if (locked) saveWeeklyLock(weekId, entries);
+      const result = {
+        weekId,
+        entries,
+        mode: "local_demo",
+        locked,
+        fetchedAt: Date.now(),
+      };
+      cacheByWeek.set(weekId, result);
       return { ...result, entries: entries.slice(), fromCache: false };
     }
 
     try {
       const { db, fsMod } = await ensureFirestore();
-      const ref = fsMod.doc(db, COLLECTION_NAME, dateKey);
+      const ref = fsMod.doc(db, getCollectionName(), weekId);
       const snap = await fsMod.getDoc(ref);
       const entries = snap.exists() ? normalizeEntries(snap.data().entries) : [];
-      const result = { dateKey, entries, mode: "firestore", fetchedAt: Date.now() };
-      cacheByDate.set(dateKey, result);
+      const locked = isEntriesLocked(entries);
+      if (locked) saveWeeklyLock(weekId, entries);
+      const result = {
+        weekId,
+        entries,
+        mode: "firestore",
+        locked,
+        fetchedAt: Date.now(),
+      };
+      cacheByWeek.set(weekId, result);
       return { ...result, entries: entries.slice(), fromCache: false };
     } catch (_err) {
+      const fallbackEntries = cached
+        ? cached.entries.slice()
+        : loadLocalEntries(weekId);
       return {
-        dateKey,
-        entries: cached ? cached.entries.slice() : loadLocalEntries(dateKey),
+        weekId,
+        entries: fallbackEntries,
         mode: "offline",
+        locked: isEntriesLocked(fallbackEntries),
         fromCache: false,
       };
     }
   }
 
-  async function submitDailyRanking({ name, score, title }) {
+  async function submitWeeklyRanking({ name, score, title }) {
     const intScore = Math.round(Number(score) || 0);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return {
@@ -271,10 +387,25 @@
         ranked: false,
         rank: -1,
         entries: [],
+        locked: false,
       };
     }
 
-    const dateKey = getJstDateKey();
+    const weekId = getJstWeekKey();
+    const lock = getWeeklyLock(weekId);
+    if (lock) {
+      return {
+        ok: false,
+        reason: "week_locked",
+        locked: true,
+        ranked: false,
+        rank: -1,
+        entries: lock.entries.slice(),
+        weekId,
+        mode: "locked_cache",
+      };
+    }
+
     const playerId = getPlayerId();
     const safeName = sanitizePlayerName(name);
     const newEntry = {
@@ -286,31 +417,64 @@
     };
 
     if (!isFirebaseConfigured()) {
-      const current = loadLocalEntries(dateKey);
-      const next = normalizeEntries([...current, newEntry]);
+      const current = loadLocalEntries(weekId);
+      if (isEntriesLocked(current)) {
+        saveWeeklyLock(weekId, current);
+        return {
+          ok: false,
+          reason: "week_locked",
+          locked: true,
+          ranked: false,
+          rank: -1,
+          entries: current.slice(),
+          weekId,
+          mode: "locked_cache",
+          playerId,
+          name: safeName,
+        };
+      }
+
+      const existingMine = current.find((e) => e.playerId === playerId);
+      const shouldUpdate = !existingMine || intScore > existingMine.score;
+      const next = shouldUpdate
+        ? normalizeEntries([...current, newEntry])
+        : current.slice();
       const rankIdx = next.findIndex((e) => e.playerId === playerId);
       const updatedMine =
-        rankIdx >= 0 && next[rankIdx].updatedAt === newEntry.updatedAt;
-      if (updatedMine || current.length !== next.length) {
-        saveLocalEntries(dateKey, next);
+        shouldUpdate &&
+        rankIdx >= 0 &&
+        next[rankIdx].updatedAt === newEntry.updatedAt;
+
+      if (updatedMine) {
+        saveLocalEntries(weekId, next);
       }
-      saveTodayRegistration(dateKey, {
+
+      const locked = isEntriesLocked(next);
+      if (locked) saveWeeklyLock(weekId, next);
+
+      const prevReg = getWeeklyRegistration(weekId);
+      saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
-        score: Math.max(
-          intScore,
-          (getTodayRegistration(dateKey) && getTodayRegistration(dateKey).score) || 0
-        ),
+        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
       });
+
       const mode = "local_demo";
-      cacheByDate.set(dateKey, { dateKey, entries: next, mode, fetchedAt: Date.now() });
+      cacheByWeek.set(weekId, {
+        weekId,
+        entries: next,
+        mode,
+        locked,
+        fetchedAt: Date.now(),
+      });
       return {
         ok: true,
         ranked: rankIdx >= 0,
         rank: rankIdx >= 0 ? rankIdx + 1 : -1,
         entries: next.slice(),
-        dateKey,
+        weekId,
         mode,
+        locked,
         playerId,
         name: safeName,
       };
@@ -318,11 +482,22 @@
 
     try {
       const { db, fsMod } = await ensureFirestore();
-      const ref = fsMod.doc(db, COLLECTION_NAME, dateKey);
+      const ref = fsMod.doc(db, getCollectionName(), weekId);
       let rankIdx = -1;
+      let lockedByServer = false;
+
       const finalEntries = await fsMod.runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const current = snap.exists() ? normalizeEntries(snap.data().entries) : [];
+        if (isEntriesLocked(current)) {
+          lockedByServer = true;
+          return current;
+        }
+        const existingMine = current.find((e) => e.playerId === playerId);
+        if (existingMine && intScore <= existingMine.score) {
+          rankIdx = current.findIndex((e) => e.playerId === playerId);
+          return current;
+        }
         const next = normalizeEntries([...current, newEntry]);
         rankIdx = next.findIndex((e) => e.playerId === playerId);
         const updatedMine =
@@ -334,24 +509,54 @@
         return current;
       });
 
-      saveTodayRegistration(dateKey, {
+      const locked = lockedByServer || isEntriesLocked(finalEntries);
+      if (locked) saveWeeklyLock(weekId, finalEntries);
+
+      if (lockedByServer) {
+        cacheByWeek.set(weekId, {
+          weekId,
+          entries: finalEntries,
+          mode: "locked_cache",
+          locked: true,
+          fetchedAt: Date.now(),
+        });
+        return {
+          ok: false,
+          reason: "week_locked",
+          locked: true,
+          ranked: false,
+          rank: -1,
+          entries: finalEntries.slice(),
+          weekId,
+          mode: "locked_cache",
+          playerId,
+          name: safeName,
+        };
+      }
+
+      const prevReg = getWeeklyRegistration(weekId);
+      saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
-        score: Math.max(
-          intScore,
-          (getTodayRegistration(dateKey) && getTodayRegistration(dateKey).score) || 0
-        ),
+        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
       });
 
       const mode = "firestore";
-      cacheByDate.set(dateKey, { dateKey, entries: finalEntries, mode, fetchedAt: Date.now() });
+      cacheByWeek.set(weekId, {
+        weekId,
+        entries: finalEntries,
+        mode,
+        locked,
+        fetchedAt: Date.now(),
+      });
       return {
         ok: true,
         ranked: rankIdx >= 0,
         rank: rankIdx >= 0 ? rankIdx + 1 : -1,
         entries: finalEntries.slice(),
-        dateKey,
+        weekId,
         mode,
+        locked,
         playerId,
         name: safeName,
       };
@@ -362,29 +567,41 @@
         ranked: false,
         rank: -1,
         entries: [],
-        dateKey,
+        weekId,
         mode: "offline",
+        locked: false,
         playerId,
         name: safeName,
       };
     }
   }
 
-  async function autoUpdateDailyRankingIfHigher({ score, title }) {
+  async function autoUpdateWeeklyRankingIfHigher({ score, title }) {
     const intScore = Math.round(Number(score) || 0);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return { ok: false, skipped: true, reason: "below_threshold" };
     }
-    const dateKey = getJstDateKey();
+    const weekId = getJstWeekKey();
+    const lock = getWeeklyLock(weekId);
+    if (lock) {
+      return {
+        ok: false,
+        skipped: true,
+        reason: "week_locked",
+        locked: true,
+        entries: lock.entries.slice(),
+        weekId,
+      };
+    }
     const playerId = getPlayerId();
-    const prev = getTodayRegistration(dateKey);
+    const prev = getWeeklyRegistration(weekId);
     if (!prev || prev.playerId !== playerId) {
-      return { ok: false, skipped: true, reason: "not_registered_today" };
+      return { ok: false, skipped: true, reason: "not_registered_this_week" };
     }
     if (intScore <= prev.score) {
       return { ok: true, skipped: true, reason: "not_higher", prev };
     }
-    const res = await submitDailyRanking({
+    const res = await submitWeeklyRanking({
       name: prev.name,
       score: intScore,
       title,
@@ -394,17 +611,23 @@
 
   window.IroGuesserRanking = {
     MIN_QUALIFY_SCORE,
+    MAX_TOTAL_SCORE,
     MAX_NAME_WIDTH,
-    getJstDateKey,
-    getJstCountdown,
+    LOCKED_MESSAGE,
+    getCollectionName,
+    getJstWeekKey,
+    getJstWeeklyCountdown,
     getPlayerId,
-    getTodayRegistration,
+    getWeeklyRegistration,
+    isEntriesLocked,
+    getWeeklyLock,
+    saveWeeklyLock,
     getDisplayWidth,
     clampDisplayWidth,
     sanitizePlayerName,
     isFirebaseConfigured,
-    fetchDailyRanking,
-    submitDailyRanking,
-    autoUpdateDailyRankingIfHigher,
+    fetchWeeklyRanking,
+    submitWeeklyRanking,
+    autoUpdateWeeklyRankingIfHigher,
   };
 })();

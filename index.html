@@ -5,23 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IRO-GUESSER -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「IRO-GUESSER -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
-      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベスト・履歴/世界ランク） -->
+      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベストのみ） -->
       <header class="top-header">
         <h1 class="app-title">IRO-GUESSER <span class="app-title-sub">-国旗編-</span></h1>
         <div class="sub-bar">
-          <div class="hud-left">
-            <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
-            <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
-          </div>
-          <div class="hud-actions">
-            <button id="btn-open-history" type="button" class="nav-pill-btn">🕒 履歴</button>
-            <button id="btn-open-ranking" type="button" class="nav-pill-btn">🏆 世界ランク</button>
-          </div>
+          <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
+          <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
         </div>
       </header>
 
@@ -29,14 +23,16 @@
       <section id="screen-play" class="play-section is-guessing">
         <!-- 出題エリア（推測時） -->
         <div id="stage-guess" class="stage-box">
-          <div class="flag-canvas-wrap">
-            <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの国旗問題画像"></canvas>
-            <canvas id="canvas-color" width="600" height="450" class="hidden" aria-hidden="true"></canvas>
-            <div id="stage-loading" class="stage-loading">読み込み中...</div>
-            <div id="pin-marker" class="pin-marker hidden" aria-hidden="true">
-              <span class="pin-ring"></span>
-              <span class="pin-dot"></span>
+          <div class="flag-stage-outer">
+            <div id="flag-pin-wrap" class="flag-pin-wrap">
+              <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの国旗問題画像"></canvas>
+              <canvas id="canvas-color" width="600" height="450" class="hidden" aria-hidden="true"></canvas>
+              <div id="pin-marker" class="pin-marker hidden" aria-hidden="true">
+                <span class="pin-ring"></span>
+                <span class="pin-dot"></span>
+              </div>
             </div>
+            <div id="stage-loading" class="stage-loading">読み込み中...</div>
           </div>
           <div class="flag-caption-row">
             <span id="country-label" class="country-label">---</span>
@@ -50,15 +46,19 @@
             <figure class="flag-compare-col">
               <figcaption class="flag-compare-head">あなたの国旗</figcaption>
               <div class="flag-thumb-frame">
-                <img id="fake-flag-img" class="flag-compare-img" alt="あなたの配色による国旗" />
-                <canvas id="fake-flag-canvas" width="600" height="450" class="flag-compare-img hidden"></canvas>
-                <div id="fake-pin-fallback" class="fake-pin-fallback hidden" aria-hidden="true"></div>
+                <div class="flag-thumb-inner">
+                  <img id="fake-flag-img" class="flag-compare-img" alt="あなたの配色による国旗" />
+                  <canvas id="fake-flag-canvas" width="600" height="450" class="flag-compare-img hidden"></canvas>
+                  <div id="fake-pin-fallback" class="fake-pin-fallback hidden" aria-hidden="true"></div>
+                </div>
               </div>
             </figure>
             <figure class="flag-compare-col">
               <figcaption class="flag-compare-head">本物の国旗</figcaption>
               <div class="flag-thumb-frame">
-                <img id="real-flag-img" class="flag-compare-img" alt="本物のフルカラー国旗" />
+                <div class="flag-thumb-inner">
+                  <img id="real-flag-img" class="flag-compare-img" alt="本物のフルカラー国旗" />
+                </div>
               </div>
             </figure>
           </div>
@@ -160,13 +160,13 @@
           </div>
         </div>
 
-        <!-- 3問振り返りリスト（SVGミニ国旗・絵文字なし） -->
+        <!-- 3問振り返りリスト（SVGミニ国旗・直角・全体表示・絵文字なし） -->
         <div id="final-list" class="final-list"></div>
 
-        <!-- 世界ランキング挑戦・自動更新・昇格案内 -->
+        <!-- ウィークリー世界ランキング挑戦・自動更新・ロック・昇格案内 -->
         <div id="ranking-qualify-box" class="ranking-qualify-box">
           <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">祝・国旗マスター達成！世界TOP10に挑戦</div>
+            <div class="ranking-qualify-head">祝・国旗マスター達成！今週の世界TOP10に挑戦</div>
             <div class="ranking-input-row">
               <input
                 id="input-player-name"
@@ -182,6 +182,9 @@
           </div>
           <div id="ranking-auto-wrap" class="ranking-auto-wrap hidden">
             <p id="ranking-auto-text" class="ranking-auto-text"></p>
+          </div>
+          <div id="ranking-locked-wrap" class="ranking-locked-wrap hidden">
+            <p id="ranking-locked-text" class="ranking-locked-text"></p>
           </div>
           <div id="ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
             <p id="ranking-encourage-text" class="ranking-encourage-text"></p>
@@ -201,12 +204,18 @@
         </div>
         <p id="copy-feedback" class="copy-feedback hidden" role="status">クリップボードにコピーしました！</p>
 
+        <!-- 履歴・世界ランク（最終結果画面のみに配置） -->
+        <div class="final-nav-actions">
+          <button id="btn-open-history" type="button" class="btn-secondary-nav">🕒 履歴</button>
+          <button id="btn-open-ranking" type="button" class="btn-secondary-nav">🏆 世界ランク</button>
+        </div>
+
         <button id="btn-play-again" type="button" class="btn-primary">もう一度遊ぶ（ランダム3問）</button>
       </section>
     </main>
   </div>
 
-  <!-- 直近10ゲーム履歴モーダル -->
+  <!-- 直近10ゲーム履歴モーダル（一覧 ＆ 問題詳細ビュー） -->
   <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -214,28 +223,109 @@
         <button id="btn-close-history" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
       </div>
       <div id="history-list" class="history-list"></div>
+
+      <div id="history-detail-view" class="history-detail-view hidden">
+        <button id="btn-history-back" type="button" class="history-back-btn">← 履歴一覧に戻る</button>
+        <div class="stage-box history-detail-stage">
+          <div class="reveal-flags-grid">
+            <figure class="flag-compare-col">
+              <figcaption class="flag-compare-head">あなたの国旗</figcaption>
+              <div class="flag-thumb-frame">
+                <div class="flag-thumb-inner">
+                  <img id="history-fake-flag-img" class="flag-compare-img" alt="あなたの配色による国旗" />
+                  <canvas id="history-fake-flag-canvas" width="600" height="450" class="flag-compare-img hidden"></canvas>
+                </div>
+              </div>
+            </figure>
+            <figure class="flag-compare-col">
+              <figcaption class="flag-compare-head">本物の国旗</figcaption>
+              <div class="flag-thumb-frame">
+                <div class="flag-thumb-inner">
+                  <img id="history-real-flag-img" class="flag-compare-img" alt="本物のフルカラー国旗" />
+                </div>
+              </div>
+            </figure>
+          </div>
+          <div class="flag-caption-row">
+            <span id="history-detail-country" class="country-label">---</span>
+            <span id="history-detail-tag" class="reveal-tag">答え合わせ</span>
+          </div>
+        </div>
+
+        <div class="preview-reveal-wrap">
+          <div class="reveal-score-row">
+            <div class="reveal-score-left">
+              <span id="history-detail-score" class="round-score-num">0</span>
+              <span class="round-score-unit">pt</span>
+              <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
+            </div>
+            <p id="history-detail-feedback" class="round-feedback">---</p>
+          </div>
+          <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
+            <div id="history-chip-guess" class="compare-half compare-half-guess">
+              <span class="compare-role">あなた</span>
+              <code id="history-chip-guess-val" class="compare-code">#000000</code>
+            </div>
+            <div id="history-chip-target" class="compare-half compare-half-target">
+              <span class="compare-role">正解</span>
+              <code id="history-chip-target-val" class="compare-code">#000000</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="rgb-sliders history-detail-rgb" aria-label="RGBバー答え合わせ（数値非表示）">
+          <div class="rgb-row" data-channel="r">
+            <span class="rgb-ch-badge ch-r">R</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-r" class="rgb-track-bg"></div>
+              <div id="history-diff-band-r" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-r" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-r" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="rgb-row" data-channel="g">
+            <span class="rgb-ch-badge ch-g">G</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-g" class="rgb-track-bg"></div>
+              <div id="history-diff-band-g" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-g" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-g" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="rgb-row" data-channel="b">
+            <span class="rgb-ch-badge ch-b">B</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-b" class="rgb-track-bg"></div>
+              <div id="history-diff-band-b" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-b" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-b" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- 世界ランクモーダル -->
+  <!-- ウィークリー世界ランクモーダル -->
   <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ranking-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="modal-ranking-title" class="modal-title">🏆 世界ランク TOP10</h2>
+        <h2 id="modal-ranking-title" class="modal-title">🏆 ウィークリー世界ランク TOP10</h2>
         <button id="btn-close-ranking" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
       </div>
       <div class="ranking-countdown-banner">
-        <span>毎日 0:00 (JST) リセット ／ リセットまであと</span>
+        <span>毎週日曜 0:00 (JST) リセット ／ 次回リセットまであと</span>
         <strong id="ranking-countdown" class="ranking-countdown-time">--:--:--</strong>
       </div>
+      <p id="ranking-locked-banner" class="ranking-locked-banner hidden"></p>
       <p id="ranking-mode-note" class="ranking-mode-note hidden"></p>
       <div id="ranking-list" class="ranking-list"></div>
     </div>
   </div>
 
-  <script src="firebase-config.js?v=3"></script>
-  <script src="ranking.js?v=3"></script>
-  <script src="flags.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="firebase-config.js?v=4"></script>
+  <script src="ranking.js?v=4"></script>
+  <script src="flags.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

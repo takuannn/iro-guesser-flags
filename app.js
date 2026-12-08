@@ -135,6 +135,8 @@
   const rankingFormWrap = document.getElementById("ranking-form-wrap");
   const rankingAutoWrap = document.getElementById("ranking-auto-wrap");
   const rankingAutoText = document.getElementById("ranking-auto-text");
+  const rankingLockedWrap = document.getElementById("ranking-locked-wrap");
+  const rankingLockedText = document.getElementById("ranking-locked-text");
   const rankingEncourageWrap = document.getElementById("ranking-encourage-wrap");
   const rankingEncourageText = document.getElementById("ranking-encourage-text");
   const inputPlayerName = document.getElementById("input-player-name");
@@ -147,21 +149,61 @@
   const copyFeedback = document.getElementById("copy-feedback");
   const btnPlayAgain = document.getElementById("btn-play-again");
 
-  // Modals
+  // Modals: History (List + Detail View) & Ranking
   const modalHistory = document.getElementById("modal-history");
   const btnCloseHistory = document.getElementById("btn-close-history");
   const historyList = document.getElementById("history-list");
+  const historyDetailView = document.getElementById("history-detail-view");
+  const btnHistoryBack = document.getElementById("btn-history-back");
+  const historyFakeFlagImg = document.getElementById("history-fake-flag-img");
+  const historyFakeFlagCanvas = document.getElementById("history-fake-flag-canvas");
+  const historyFakeCtx = historyFakeFlagCanvas.getContext("2d", {
+    willReadFrequently: true,
+  });
+  const historyRealFlagImg = document.getElementById("history-real-flag-img");
+  const historyDetailCountry = document.getElementById("history-detail-country");
+  const historyDetailTag = document.getElementById("history-detail-tag");
+  const historyDetailScore = document.getElementById("history-detail-score");
+  const historyDetailPerfect = document.getElementById("history-detail-perfect");
+  const historyDetailFeedback = document.getElementById("history-detail-feedback");
+  const historyChipGuess = document.getElementById("history-chip-guess");
+  const historyChipGuessVal = document.getElementById("history-chip-guess-val");
+  const historyChipTarget = document.getElementById("history-chip-target");
+  const historyChipTargetVal = document.getElementById("history-chip-target-val");
+
+  const historyTrackBgs = {
+    r: document.getElementById("history-track-bg-r"),
+    g: document.getElementById("history-track-bg-g"),
+    b: document.getElementById("history-track-bg-b"),
+  };
+  const historyDiffBands = {
+    r: document.getElementById("history-diff-band-r"),
+    g: document.getElementById("history-diff-band-g"),
+    b: document.getElementById("history-diff-band-b"),
+  };
+  const historyTargetPins = {
+    r: document.getElementById("history-target-pin-r"),
+    g: document.getElementById("history-target-pin-g"),
+    b: document.getElementById("history-target-pin-b"),
+  };
+  const historyThumbs = {
+    r: document.getElementById("history-thumb-r"),
+    g: document.getElementById("history-thumb-g"),
+    b: document.getElementById("history-thumb-b"),
+  };
 
   const modalRanking = document.getElementById("modal-ranking");
   const btnCloseRanking = document.getElementById("btn-close-ranking");
   const rankingCountdown = document.getElementById("ranking-countdown");
+  const rankingLockedBanner = document.getElementById("ranking-locked-banner");
   const rankingModeNote = document.getElementById("ranking-mode-note");
   const rankingList = document.getElementById("ranking-list");
 
-  let fakeObjectUrl = null;
-  let realObjectUrl = null;
+  const revealUrlState = { fakeUrl: null, realUrl: null };
+  const historyUrlState = { fakeUrl: null, realUrl: null };
   let copyTimer = null;
   let countdownTimer = null;
+  let historyDetailToken = 0;
 
   const state = {
     phase: "loading", // "loading" | "guessing" | "revealed" | "final"
@@ -319,6 +361,41 @@
     return `#${h(rgb.r)}${h(rgb.g)}${h(rgb.b)}`;
   }
 
+  function hexToRgb(hex) {
+    const clean = String(hex || "").trim().replace(/^#/, "");
+    if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+      return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16),
+      };
+    }
+    if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+      return {
+        r: parseInt(clean[0] + clean[0], 16),
+        g: parseInt(clean[1] + clean[1], 16),
+        b: parseInt(clean[2] + clean[2], 16),
+      };
+    }
+    return { r: 128, g: 128, b: 128 };
+  }
+
+  function normalizeRgb(rawRgb, fallbackHex) {
+    if (
+      rawRgb &&
+      typeof rawRgb.r === "number" &&
+      typeof rawRgb.g === "number" &&
+      typeof rawRgb.b === "number"
+    ) {
+      return {
+        r: Math.min(255, Math.max(0, Math.round(rawRgb.r))),
+        g: Math.min(255, Math.max(0, Math.round(rawRgb.g))),
+        b: Math.min(255, Math.max(0, Math.round(rawRgb.b))),
+      };
+    }
+    return hexToRgb(fallbackHex);
+  }
+
   function getContrastTextColor(rgb) {
     const { L } = rgbToOklab(rgb.r, rgb.g, rgb.b);
     return L >= 0.68 ? "#0f172a" : "#ffffff";
@@ -418,8 +495,8 @@
     if (res.scoreHue >= 1450) {
       if (Math.abs(dSignedL) >= 0.055) {
         return dSignedL > 0
-          ? "惜しい！この国の色はもうちょい暗め"
-          : "惜しい！この国の色はもうちょい明るめ";
+          ? "惜しい！この国の色はもうちょっと暗め"
+          : "惜しい！この国の色はもうちょっと明るめ";
       }
       if (res.chromaDelta >= 0.03) return "惜しい！本物はもう少し落ち着いた色";
       if (res.chromaDelta <= -0.03) return "惜しい！本物はもう少し鮮やかな色";
@@ -430,8 +507,8 @@
     if (res.chromaDelta >= 0.045) return "イメージより少し落ち着いた色でした";
     if (Math.abs(dSignedL) >= 0.06) {
       return dSignedL > 0
-        ? "雰囲気は◎！本物はもうちょい濃い色"
-        : "雰囲気は◎！本物はもうちょい明るい色";
+        ? "雰囲気は◎！本物はもうちょっと濃い色"
+        : "雰囲気は◎！本物はもうちょっと明るい色";
     }
     return "いい線！細かな濃淡を微調整しよう";
   }
@@ -470,21 +547,78 @@
     };
   }
 
-  // --- Fake Flag Rendering ---
-  function clearRevealBlobUrls() {
-    if (fakeObjectUrl) {
-      URL.revokeObjectURL(fakeObjectUrl);
-      fakeObjectUrl = null;
+  // --- SVG Sizing & Aspect-Ratio Preservation ---
+  function getSvgIntrinsicSize(img, svgText) {
+    const text = String(svgText || "");
+    const svgTagMatch = text.match(/<svg[^>]*>/i);
+    if (svgTagMatch) {
+      const tag = svgTagMatch[0];
+      const vbMatch = tag.match(/viewBox\s*=\s*["']([^"']+)["']/i);
+      if (vbMatch) {
+        const parts = vbMatch[1].trim().split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+          return { w: parts[2], h: parts[3] };
+        }
+      }
+      const wMatch = tag.match(/\bwidth\s*=\s*["']([0-9.]+)(?:px)?["']/i);
+      const hMatch = tag.match(/\bheight\s*=\s*["']([0-9.]+)(?:px)?["']/i);
+      if (wMatch && hMatch) {
+        const nw = Number(wMatch[1]);
+        const nh = Number(hMatch[1]);
+        if (nw > 0 && nh > 0) {
+          return { w: nw, h: nh };
+        }
+      }
     }
-    if (realObjectUrl) {
-      URL.revokeObjectURL(realObjectUrl);
-      realObjectUrl = null;
+
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return { w: img.naturalWidth, h: img.naturalHeight };
+    }
+    return { w: 640, h: 480 };
+  }
+
+  function fitCanvasSize(natW, natH, maxW = CANVAS_WIDTH, maxH = CANVAS_HEIGHT) {
+    const safeW = natW > 0 ? natW : 640;
+    const safeH = natH > 0 ? natH : 480;
+    const scale = Math.min(maxW / safeW, maxH / safeH);
+    return {
+      w: Math.max(120, Math.round(safeW * scale)),
+      h: Math.max(120, Math.round(safeH * scale)),
+    };
+  }
+
+  function ensureSvgMeet(svgText) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(String(svgText || ""), "image/svg+xml");
+    const svgRoot = doc.documentElement;
+    if (!svgRoot || svgRoot.tagName.toLowerCase() !== "svg") {
+      return String(svgText || "");
+    }
+    svgRoot.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    return new XMLSerializer().serializeToString(svgRoot);
+  }
+
+  // --- Shared Reveal Comparison & Visual RGB Bar Helpers ---
+  function clearBlobUrlPair(urlState) {
+    if (urlState.fakeUrl) {
+      URL.revokeObjectURL(urlState.fakeUrl);
+      urlState.fakeUrl = null;
+    }
+    if (urlState.realUrl) {
+      URL.revokeObjectURL(urlState.realUrl);
+      urlState.realUrl = null;
     }
   }
 
-  function setCanvasPixelFallback(colorImage, targetRgb, guessRgb) {
+  function setCanvasPixelFallback(targetCanvas, targetCtx, colorImage, targetRgb, guessRgb) {
+    const w = colorImage.width;
+    const h = colorImage.height;
+    targetCanvas.width = w;
+    targetCanvas.height = h;
+    targetCanvas.style.aspectRatio = `${w} / ${h}`;
+
     const src = colorImage.data;
-    const out = fakeCtx.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT);
+    const out = targetCtx.createImageData(w, h);
     const dst = out.data;
     let replacedPixels = 0;
 
@@ -508,42 +642,113 @@
       }
     }
 
-    fakeCtx.putImageData(out, 0, 0);
+    targetCtx.putImageData(out, 0, 0);
     return replacedPixels;
   }
 
-  function renderCompareFlags(flagData, targetRgb, guessRgb) {
-    clearRevealBlobUrls();
-    fakePinFallback.classList.add("hidden");
+  function renderCompareFlagPair({
+    svgText,
+    colorImage,
+    natSize,
+    targetRgb,
+    guessRgb,
+    pin,
+    fakeImgEl,
+    fakeCanvasEl,
+    fakeCtxEl,
+    realImgEl,
+    pinFallbackEl,
+    urlState,
+  }) {
+    clearBlobUrlPair(urlState);
+    if (pinFallbackEl) pinFallbackEl.classList.add("hidden");
 
-    const realBlob = new Blob([flagData.svgText], {
+    const fit = fitCanvasSize(natSize.w, natSize.h, CANVAS_WIDTH, CANVAS_HEIGHT);
+    const arNum = String(fit.w / fit.h);
+    if (realImgEl.parentElement) {
+      realImgEl.parentElement.style.setProperty("--flag-ar-num", arNum);
+    }
+    if (fakeImgEl.parentElement) {
+      fakeImgEl.parentElement.style.setProperty("--flag-ar-num", arNum);
+    }
+    realImgEl.width = fit.w;
+    realImgEl.height = fit.h;
+    fakeImgEl.width = fit.w;
+    fakeImgEl.height = fit.h;
+
+    const realSvg = ensureSvgMeet(svgText);
+    const realBlob = new Blob([realSvg], {
       type: "image/svg+xml;charset=utf-8",
     });
-    realObjectUrl = URL.createObjectURL(realBlob);
-    realFlagImg.src = realObjectUrl;
+    urlState.realUrl = URL.createObjectURL(realBlob);
+    realImgEl.src = urlState.realUrl;
 
-    const recolored = recolorFlagSvg(flagData.svgText, targetRgb, guessRgb);
+    const recolored = recolorFlagSvg(svgText, targetRgb, guessRgb);
     if (recolored.replacedCount > 0) {
-      fakeFlagCanvas.classList.add("hidden");
-      fakeFlagImg.classList.remove("hidden");
-      const fakeBlob = new Blob([recolored.svgText], {
+      fakeCanvasEl.classList.add("hidden");
+      fakeImgEl.classList.remove("hidden");
+      const fakeSvg = ensureSvgMeet(recolored.svgText);
+      const fakeBlob = new Blob([fakeSvg], {
         type: "image/svg+xml;charset=utf-8",
       });
-      fakeObjectUrl = URL.createObjectURL(fakeBlob);
-      fakeFlagImg.src = fakeObjectUrl;
-    } else {
-      fakeFlagImg.classList.add("hidden");
-      fakeFlagCanvas.classList.remove("hidden");
+      urlState.fakeUrl = URL.createObjectURL(fakeBlob);
+      fakeImgEl.src = urlState.fakeUrl;
+    } else if (colorImage) {
+      fakeImgEl.classList.add("hidden");
+      fakeCanvasEl.classList.remove("hidden");
       const replacedPx = setCanvasPixelFallback(
-        flagData.colorImage,
+        fakeCanvasEl,
+        fakeCtxEl,
+        colorImage,
         targetRgb,
         guessRgb
       );
-      if (replacedPx < CANVAS_WIDTH * CANVAS_HEIGHT * 0.005) {
-        fakePinFallback.style.left = `${flagData.pin.x * 100}%`;
-        fakePinFallback.style.top = `${flagData.pin.y * 100}%`;
-        fakePinFallback.style.backgroundColor = rgbStr(guessRgb);
-        fakePinFallback.classList.remove("hidden");
+      if (
+        pinFallbackEl &&
+        pin &&
+        replacedPx < colorImage.width * colorImage.height * 0.005
+      ) {
+        pinFallbackEl.style.left = `${pin.x * 100}%`;
+        pinFallbackEl.style.top = `${pin.y * 100}%`;
+        pinFallbackEl.style.backgroundColor = rgbStr(guessRgb);
+        pinFallbackEl.classList.remove("hidden");
+      }
+    }
+  }
+
+  function renderVisualRgbBars({
+    guessRgb,
+    targetRgb,
+    trackBgsMap,
+    diffBandsMap,
+    targetPinsMap,
+    thumbsMap,
+    slidersMap,
+  }) {
+    const { r, g, b } = guessRgb;
+    trackBgsMap.r.style.background = `linear-gradient(to right, rgb(0, ${g}, ${b}), rgb(255, ${g}, ${b}))`;
+    trackBgsMap.g.style.background = `linear-gradient(to right, rgb(${r}, 0, ${b}), rgb(${r}, 255, ${b}))`;
+    trackBgsMap.b.style.background = `linear-gradient(to right, rgb(${r}, ${g}, 0), rgb(${r}, ${g}, 255))`;
+
+    for (const ch of ["r", "g", "b"]) {
+      const gVal = guessRgb[ch];
+      const tVal = targetRgb[ch];
+      thumbsMap[ch].style.left = `calc(8px + (100% - 16px) * ${gVal / 255})`;
+      if (slidersMap && slidersMap[ch]) {
+        slidersMap[ch].value = String(gVal);
+        slidersMap[ch].disabled = true;
+      }
+      targetPinsMap[ch].style.left = `calc(8px + (100% - 16px) * ${tVal / 255})`;
+      targetPinsMap[ch].classList.remove("hidden");
+
+      const lo = Math.min(gVal, tVal) / 255;
+      const hi = Math.max(gVal, tVal) / 255;
+      if (lo === hi) {
+        diffBandsMap[ch].classList.add("hidden");
+      } else {
+        diffBandsMap[ch].style.left = `calc(8px + (100% - 16px) * ${lo})`;
+        diffBandsMap[ch].style.width = `calc((100% - 16px) * ${hi - lo})`;
+        diffBandsMap[ch].classList.remove("hidden");
       }
     }
   }
@@ -633,8 +838,8 @@
       : "BEST ---";
   }
 
-  function toGrayscaleCanvas(colorImage) {
-    const grayImage = grayCtx.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT);
+  function toGrayscaleCanvas(colorImage, w, h) {
+    const grayImage = grayCtx.createImageData(w, h);
     const src = colorImage.data;
     const dst = grayImage.data;
     for (let i = 0; i < src.length; i += 4) {
@@ -690,8 +895,8 @@
 
     pinMarker.classList.add("hidden");
     stageLoading.classList.remove("hidden");
-    grayCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    colorCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    grayCtx.clearRect(0, 0, canvasGray.width, canvasGray.height);
+    colorCtx.clearRect(0, 0, canvasColor.width, canvasColor.height);
 
     while (true) {
       if (token !== state.loadToken) return;
@@ -703,19 +908,23 @@
         const { img, svgText } = await loadFlagSvgData(flag.code);
         if (token !== state.loadToken) return;
 
-        colorCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        colorCtx.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        const colorImage = colorCtx.getImageData(
-          0,
-          0,
-          CANVAS_WIDTH,
-          CANVAS_HEIGHT
-        );
+        const natSize = getSvgIntrinsicSize(img, svgText);
+        const { w, h } = fitCanvasSize(natSize.w, natSize.h, CANVAS_WIDTH, CANVAS_HEIGHT);
+        canvasColor.width = w;
+        canvasColor.height = h;
+        canvasGray.width = w;
+        canvasGray.height = h;
+        canvasGray.style.aspectRatio = `${w} / ${h}`;
+        canvasColor.style.aspectRatio = `${w} / ${h}`;
+
+        colorCtx.clearRect(0, 0, w, h);
+        colorCtx.drawImage(img, 0, 0, w, h);
+        const colorImage = colorCtx.getImageData(0, 0, w, h);
 
         const pin = findValidPin(
           colorImage,
-          CANVAS_WIDTH,
-          CANVAS_HEIGHT,
+          w,
+          h,
           entry.preferredHue,
           Math.random
         );
@@ -724,13 +933,19 @@
           throw new Error(`No valid chromatic pin found for ${flag.code}`);
         }
 
-        toGrayscaleCanvas(colorImage);
+        toGrayscaleCanvas(colorImage, w, h);
         pinMarker.style.left = `${pin.x * 100}%`;
         pinMarker.style.top = `${pin.y * 100}%`;
         pinMarker.classList.remove("hidden");
         stageLoading.classList.add("hidden");
 
-        state.currentFlagData = { flag, svgText, colorImage, pin };
+        state.currentFlagData = {
+          flag,
+          svgText,
+          natSize,
+          colorImage,
+          pin,
+        };
         state.phase = "guessing";
         btnAction.disabled = false;
         prefetchNext();
@@ -753,10 +968,11 @@
     if (state.phase !== "guessing" || !state.currentFlagData) return;
     state.phase = "revealed";
 
-    const { flag, pin } = state.currentFlagData;
+    const { flag, pin, svgText, natSize, colorImage } = state.currentFlagData;
     const targetRgb = { ...pin.rgb };
     const guessRgb = { ...state.guessRgb };
     const res = calculateScore(targetRgb, guessRgb);
+    const feedback = buildRoundFeedback(res);
 
     state.totalScore += res.score;
     state.history.push({
@@ -767,6 +983,7 @@
       guessHex: rgbToHex(guessRgb),
       targetHex: rgbToHex(targetRgb),
       score: res.score,
+      feedback,
     });
 
     screenPlay.classList.remove("is-guessing");
@@ -776,13 +993,26 @@
     stageReveal.classList.remove("hidden");
     revealCountryLabel.textContent = flag.name;
     revealTag.textContent = res.score === MAX_ROUND_SCORE ? "PERFECT!" : "答え合わせ";
-    renderCompareFlags(state.currentFlagData, targetRgb, guessRgb);
+    renderCompareFlagPair({
+      svgText,
+      colorImage,
+      natSize,
+      targetRgb,
+      guessRgb,
+      pin,
+      fakeImgEl: fakeFlagImg,
+      fakeCanvasEl: fakeFlagCanvas,
+      fakeCtxEl: fakeCtx,
+      realImgEl: realFlagImg,
+      pinFallbackEl: fakePinFallback,
+      urlState: revealUrlState,
+    });
 
     previewGuess.classList.add("hidden");
     previewReveal.classList.remove("hidden");
     roundScoreNum.textContent = res.score.toLocaleString();
     badgePerfect.classList.toggle("hidden", res.score !== MAX_ROUND_SCORE);
-    roundFeedback.textContent = buildRoundFeedback(res);
+    roundFeedback.textContent = feedback;
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
     chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -793,25 +1023,15 @@
     chipTargetVal.textContent = rgbToHex(targetRgb);
 
     paletteGrid.classList.add("is-locked");
-
-    for (const ch of ["r", "g", "b"]) {
-      const gVal = guessRgb[ch];
-      const tVal = targetRgb[ch];
-      const lo = Math.min(gVal, tVal) / 255;
-      const hi = Math.max(gVal, tVal) / 255;
-
-      sliders[ch].disabled = true;
-      targetPins[ch].style.left = `calc(8px + (100% - 16px) * ${tVal / 255})`;
-      targetPins[ch].classList.remove("hidden");
-
-      if (lo === hi) {
-        diffBands[ch].classList.add("hidden");
-      } else {
-        diffBands[ch].style.left = `calc(8px + (100% - 16px) * ${lo})`;
-        diffBands[ch].style.width = `calc((100% - 16px) * ${hi - lo})`;
-        diffBands[ch].classList.remove("hidden");
-      }
-    }
+    renderVisualRgbBars({
+      guessRgb,
+      targetRgb,
+      trackBgsMap: trackBgs,
+      diffBandsMap: diffBands,
+      targetPinsMap: targetPins,
+      thumbsMap: thumbs,
+      slidersMap: sliders,
+    });
 
     btnAction.textContent =
       state.roundIndex + 1 < TOTAL_ROUNDS ? "次の問題へ →" : "最終結果を見る";
@@ -871,6 +1091,19 @@
     nameWidthCounter.textContent = `${w}/${Ranking.MAX_NAME_WIDTH}`;
   }
 
+  function hideAllFinalRankingWraps() {
+    rankingFormWrap.classList.add("hidden");
+    rankingAutoWrap.classList.add("hidden");
+    rankingLockedWrap.classList.add("hidden");
+    rankingEncourageWrap.classList.add("hidden");
+  }
+
+  function applyFinalRankingLockedState() {
+    hideAllFinalRankingWraps();
+    rankingLockedText.textContent = Ranking.LOCKED_MESSAGE;
+    rankingLockedWrap.classList.remove("hidden");
+  }
+
   async function renderFinalScreen(record, isNewRecord) {
     state.phase = "final";
     state.latestRecord = record;
@@ -926,22 +1159,28 @@
     )}`;
     btnCopyResult.dataset.shareText = shareText;
 
-    // 世界ランキング資格判定（14,000 pt 国旗マスター以上のみ）
-    rankingFormWrap.classList.add("hidden");
-    rankingAutoWrap.classList.add("hidden");
-    rankingEncourageWrap.classList.add("hidden");
+    // ウィークリー世界ランキング状態判定（満点10名ロック時はFirestore未アクセス）
+    hideAllFinalRankingWraps();
+
+    if (Ranking.getWeeklyLock()) {
+      applyFinalRankingLockedState();
+      return;
+    }
 
     if (record.totalScore < Ranking.MIN_QUALIFY_SCORE) {
       rankingEncourageWrap.classList.remove("hidden");
-      const next = record.nextRank || { title: "国旗マスター", min: Ranking.MIN_QUALIFY_SCORE };
+      const next = record.nextRank || {
+        title: "国旗マスター",
+        min: Ranking.MIN_QUALIFY_SCORE,
+      };
       const needed = next.min - record.totalScore;
       rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で『${next.title}』昇格！`;
       return;
     }
 
-    const todayReg = Ranking.getTodayRegistration();
+    const weekReg = Ranking.getWeeklyRegistration();
     const myPlayerId = Ranking.getPlayerId();
-    if (!todayReg || todayReg.playerId !== myPlayerId) {
+    if (!weekReg || weekReg.playerId !== myPlayerId) {
       rankingFormWrap.classList.remove("hidden");
       rankingSubmitStatus.classList.add("hidden");
       btnSubmitRanking.disabled = false;
@@ -955,22 +1194,26 @@
       return;
     }
 
-    // 当日登録済みの同一キャッシュ：名前入力なしで自動比較＆記録上書き
+    // 同週登録済みの同一キャッシュ：真に高いスコアのときのみ自動上書き（同点以下は先着保護）
     rankingAutoWrap.classList.remove("hidden");
-    if (record.totalScore > todayReg.score) {
-      rankingAutoText.textContent = "世界ランキングの記録を更新中...";
-      const res = await Ranking.autoUpdateDailyRankingIfHigher({
+    if (record.totalScore > weekReg.score) {
+      rankingAutoText.textContent = "今週の世界ランキングを更新中...";
+      const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
         score: record.totalScore,
         title: record.rankTitle,
       });
+      if (res.locked || res.reason === "week_locked") {
+        applyFinalRankingLockedState();
+        return;
+      }
       if (res.ok && !res.skipped) {
-        rankingAutoText.textContent = `世界ランキングの記録を更新しました！（登録名：${res.name}）`;
+        rankingAutoText.textContent = `今週の世界ランキングを更新しました！（登録名：${res.name}）`;
       } else {
         rankingAutoText.textContent =
           "通信エラーのため記録更新を送信できませんでした。";
       }
     } else {
-      rankingAutoText.textContent = `本日の世界ランキング登録済み（登録名：${todayReg.name} ／ 最高 ${todayReg.score.toLocaleString()} pt）`;
+      rankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${weekReg.name} ／ 最高 ${weekReg.score.toLocaleString()} pt）`;
     }
   }
 
@@ -979,9 +1222,12 @@
     const rounds = state.history.map((item) => ({
       code: item.code,
       name: item.name,
+      guessRgb: { ...item.guessRgb },
+      targetRgb: { ...item.targetRgb },
       guessHex: item.guessHex,
       targetHex: item.targetHex,
       score: item.score,
+      feedback: item.feedback,
     }));
     const gameEntry = {
       playedAt: Date.now(),
@@ -1011,7 +1257,7 @@
     startRound();
   }
 
-  // --- Modals: 直近10ゲーム履歴 & 世界ランク ---
+  // --- Modals: 直近10ゲーム履歴（一覧＆詳細） & ウィークリー世界ランク ---
   function formatPlayedAt(ts) {
     const d = new Date(ts);
     const mm = String(d.getMonth() + 1).padStart(2, "0");
@@ -1021,7 +1267,115 @@
     return `${mm}/${dd} ${hh}:${mi}`;
   }
 
+  function resolveHistoryRound(rawRound) {
+    const guessRgb = normalizeRgb(rawRound.guessRgb, rawRound.guessHex);
+    const targetRgb = normalizeRgb(rawRound.targetRgb, rawRound.targetHex);
+    const guessHex = rawRound.guessHex || rgbToHex(guessRgb);
+    const targetHex = rawRound.targetHex || rgbToHex(targetRgb);
+    const computed = calculateScore(targetRgb, guessRgb);
+    const score =
+      typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
+        ? Math.round(rawRound.score)
+        : computed.score;
+    const rawFeedback =
+      typeof rawRound.feedback === "string" && rawRound.feedback.trim().length > 0
+        ? rawRound.feedback
+        : buildRoundFeedback(computed);
+    const feedback = rawFeedback.replace(/\u3082\u3046\u3061\u3087\u3044/g, "もうちょっと");
+
+    return {
+      code: String(rawRound.code || "").toLowerCase(),
+      name: rawRound.name || "---",
+      guessRgb,
+      targetRgb,
+      guessHex,
+      targetHex,
+      score,
+      feedback,
+    };
+  }
+
+  function showHistoryListView() {
+    historyDetailToken++;
+    clearBlobUrlPair(historyUrlState);
+    historyDetailView.classList.add("hidden");
+    historyList.classList.remove("hidden");
+  }
+
+  async function openHistoryRoundDetail(rawRound) {
+    const detail = resolveHistoryRound(rawRound);
+    const token = ++historyDetailToken;
+
+    historyList.classList.add("hidden");
+    historyDetailView.classList.remove("hidden");
+
+    historyDetailCountry.textContent = detail.name;
+    historyDetailTag.textContent =
+      detail.score === MAX_ROUND_SCORE ? "PERFECT!" : "答え合わせ";
+    historyDetailScore.textContent = detail.score.toLocaleString();
+    historyDetailPerfect.classList.toggle(
+      "hidden",
+      detail.score !== MAX_ROUND_SCORE
+    );
+    historyDetailFeedback.textContent = detail.feedback;
+
+    historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
+    historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
+    historyChipGuessVal.textContent = detail.guessHex;
+
+    historyChipTarget.style.backgroundColor = rgbStr(detail.targetRgb);
+    historyChipTarget.style.color = getContrastTextColor(detail.targetRgb);
+    historyChipTargetVal.textContent = detail.targetHex;
+
+    renderVisualRgbBars({
+      guessRgb: detail.guessRgb,
+      targetRgb: detail.targetRgb,
+      trackBgsMap: historyTrackBgs,
+      diffBandsMap: historyDiffBands,
+      targetPinsMap: historyTargetPins,
+      thumbsMap: historyThumbs,
+      slidersMap: null,
+    });
+
+    historyFakeFlagCanvas.classList.add("hidden");
+    historyFakeFlagImg.classList.remove("hidden");
+    historyFakeFlagImg.src = `assets/flags/${detail.code}.svg`;
+    historyRealFlagImg.src = `assets/flags/${detail.code}.svg`;
+
+    try {
+      const { img, svgText } = await loadFlagSvgData(detail.code);
+      if (token !== historyDetailToken) return;
+
+      const natSize = getSvgIntrinsicSize(img, svgText);
+      const { w, h } = fitCanvasSize(natSize.w, natSize.h, CANVAS_WIDTH, CANVAS_HEIGHT);
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = w;
+      tempCanvas.height = h;
+      const tempCtx = tempCanvas.getContext("2d", { willReadFrequently: true });
+      tempCtx.drawImage(img, 0, 0, w, h);
+      const colorImage = tempCtx.getImageData(0, 0, w, h);
+
+      renderCompareFlagPair({
+        svgText,
+        colorImage,
+        natSize,
+        targetRgb: detail.targetRgb,
+        guessRgb: detail.guessRgb,
+        pin: null,
+        fakeImgEl: historyFakeFlagImg,
+        fakeCanvasEl: historyFakeFlagCanvas,
+        fakeCtxEl: historyFakeCtx,
+        realImgEl: historyRealFlagImg,
+        pinFallbackEl: null,
+        urlState: historyUrlState,
+      });
+    } catch (_err) {
+      // fallback already shows original SVGs safely
+    }
+  }
+
   function renderHistoryModal() {
+    showHistoryListView();
     const { history } = loadHistoryStore();
     historyList.innerHTML = "";
 
@@ -1060,8 +1414,10 @@
       roundsWrap.className = "history-rounds";
 
       for (const r of game.rounds || []) {
-        const rRow = document.createElement("div");
-        rRow.className = "history-round-row";
+        const rBtn = document.createElement("button");
+        rBtn.type = "button";
+        rBtn.className = "history-round-row";
+        rBtn.setAttribute("aria-label", `${r.name} の答え合わせ詳細を見る`);
 
         const img = document.createElement("img");
         img.className = "history-flag-img";
@@ -1084,8 +1440,16 @@
         sEl.className = "history-round-score";
         sEl.textContent = `${Number(r.score || 0).toLocaleString()} pt`;
 
-        rRow.append(img, nameEl, joined, sEl);
-        roundsWrap.appendChild(rRow);
+        const chevron = document.createElement("span");
+        chevron.className = "history-round-chevron";
+        chevron.textContent = "›";
+        chevron.setAttribute("aria-hidden", "true");
+
+        rBtn.append(img, nameEl, joined, sEl, chevron);
+        rBtn.addEventListener("click", () => {
+          openHistoryRoundDetail(r);
+        });
+        roundsWrap.appendChild(rBtn);
       }
 
       card.append(head, roundsWrap);
@@ -1100,14 +1464,26 @@
 
   function closeHistoryModal() {
     modalHistory.classList.add("hidden");
+    showHistoryListView();
   }
 
   function renderRankingEntries(res) {
-    if (res.mode === "local_demo") {
+    const isLocked = Boolean(res && res.locked);
+    if (isLocked) {
+      rankingLockedBanner.textContent = Ranking.LOCKED_MESSAGE;
+      rankingLockedBanner.classList.remove("hidden");
+      if (state.phase === "final") {
+        applyFinalRankingLockedState();
+      }
+    } else {
+      rankingLockedBanner.classList.add("hidden");
+    }
+
+    if (!isLocked && res.mode === "local_demo") {
       rankingModeNote.textContent =
         "※Firebase未設定のためローカルプレビュー記録を表示中（firebase-config.js設定で世界共有に切替）";
       rankingModeNote.classList.remove("hidden");
-    } else if (res.mode === "offline") {
+    } else if (!isLocked && res.mode === "offline") {
       rankingModeNote.textContent =
         "※現在ランキングサーバーに接続できません（オフライン表示）";
       rankingModeNote.classList.remove("hidden");
@@ -1119,7 +1495,7 @@
     if (!res.entries || res.entries.length === 0) {
       const empty = document.createElement("div");
       empty.className = "ranking-empty";
-      empty.textContent = "本日のチャレンジャー募集中！";
+      empty.textContent = "今週のチャレンジャー募集中！";
       rankingList.appendChild(empty);
       return;
     }
@@ -1163,7 +1539,7 @@
   }
 
   function updateCountdownDisplay() {
-    rankingCountdown.textContent = Ranking.getJstCountdown();
+    rankingCountdown.textContent = Ranking.getJstWeeklyCountdown();
   }
 
   async function openRankingModal(prefetchedResult = null) {
@@ -1178,8 +1554,9 @@
     }
 
     rankingList.innerHTML = '<div class="ranking-empty">読み込み中...</div>';
+    rankingLockedBanner.classList.add("hidden");
     rankingModeNote.classList.add("hidden");
-    const res = await Ranking.fetchDailyRanking(false);
+    const res = await Ranking.fetchWeeklyRanking(false);
     renderRankingEntries(res);
   }
 
@@ -1215,6 +1592,7 @@
 
   btnOpenHistory.addEventListener("click", openHistoryModal);
   btnCloseHistory.addEventListener("click", closeHistoryModal);
+  btnHistoryBack.addEventListener("click", showHistoryListView);
   modalHistory.addEventListener("click", (e) => {
     if (e.target === modalHistory) closeHistoryModal();
   });
@@ -1236,19 +1614,26 @@
     btnSubmitRanking.disabled = true;
     btnSubmitRanking.textContent = "登録中...";
 
-    const res = await Ranking.submitDailyRanking({
+    const res = await Ranking.submitWeeklyRanking({
       name: safeName,
       score: state.latestRecord.totalScore,
       title: state.latestRecord.rankTitle,
     });
+
+    if (res.locked || res.reason === "week_locked") {
+      state.rankingSubmittedThisRun = true;
+      applyFinalRankingLockedState();
+      openRankingModal(res);
+      return;
+    }
 
     if (res.ok) {
       state.rankingSubmittedThisRun = true;
       inputPlayerName.disabled = true;
       btnSubmitRanking.textContent = "登録済み";
       rankingSubmitStatus.textContent = res.ranked
-        ? `本日の世界 ${res.rank} 位にランクインしました！`
-        : "送信完了（本日のTOP10圏外でした）";
+        ? `今週の世界 ${res.rank} 位にランクインしました！`
+        : "送信完了（今週のTOP10圏外でした）";
       rankingSubmitStatus.classList.remove("hidden");
       openRankingModal(res);
     } else {
@@ -1297,6 +1682,13 @@
     loadHistoryStore,
     recordCompletedGame,
     renderFinalScreen,
+    openHistoryModal,
+    openHistoryRoundDetail,
+    showHistoryListView,
+    openRankingModal,
+    getSvgIntrinsicSize,
+    fitCanvasSize,
+    startRound,
   });
 
   // Boot directly into Q1 / 3
