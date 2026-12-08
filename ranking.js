@@ -220,7 +220,7 @@
             : "",
         name: sanitizePlayerName(e.name),
         score: Math.round(e.score),
-        title: typeof e.title === "string" ? e.title : "国旗博士",
+        title: typeof e.title === "string" ? e.title : "特級国旗博士",
         updatedAt: typeof e.updatedAt === "number" ? e.updatedAt : Date.now(),
       };
 
@@ -412,7 +412,7 @@
       playerId,
       name: safeName,
       score: intScore,
-      title: typeof title === "string" ? title : "国旗博士",
+      title: typeof title === "string" ? title : "特級国旗博士",
       updatedAt: Date.now(),
     };
 

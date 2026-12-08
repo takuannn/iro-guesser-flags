@@ -91,6 +91,7 @@
   const previewReveal = document.getElementById("preview-reveal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
+  const roundFeedback = document.getElementById("round-feedback");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
@@ -164,6 +165,7 @@
   const historyDetailTag = document.getElementById("history-detail-tag");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
+  const historyDetailFeedback = document.getElementById("history-detail-feedback");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
@@ -513,35 +515,35 @@
 
   function getRankInfo(totalScore) {
     if (totalScore >= 14000) {
-      return { title: "国旗マスター", next: null };
+      return { title: "伝説の国旗マスター", next: null };
     }
     if (totalScore >= 13000) {
       return {
-        title: "国旗博士",
-        next: { title: "国旗マスター", min: 14000 },
+        title: "特級国旗博士",
+        next: { title: "伝説の国旗マスター", min: 14000 },
       };
     }
     if (totalScore >= 11000) {
       return {
-        title: "エリート国旗戦士",
-        next: { title: "国旗博士", min: 13000 },
+        title: "熟練の国旗ハンター",
+        next: { title: "特級国旗博士", min: 13000 },
       };
     }
     if (totalScore >= 9000) {
       return {
-        title: "熟練者",
-        next: { title: "エリート国旗戦士", min: 11000 },
+        title: "エリート国旗戦士",
+        next: { title: "熟練の国旗ハンター", min: 11000 },
       };
     }
     if (totalScore >= 7000) {
       return {
-        title: "中級者",
-        next: { title: "熟練者", min: 9000 },
+        title: "見習い国旗マン",
+        next: { title: "エリート国旗戦士", min: 9000 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "中級者", min: 7000 },
+      next: { title: "見習い国旗マン", min: 7000 },
     };
   }
 
@@ -1010,6 +1012,7 @@
     previewReveal.classList.remove("hidden");
     roundScoreNum.textContent = res.score.toLocaleString();
     badgePerfect.classList.toggle("hidden", res.score !== MAX_ROUND_SCORE);
+    roundFeedback.textContent = feedback;
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
     chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -1310,6 +1313,7 @@
       "hidden",
       detail.score !== MAX_ROUND_SCORE
     );
+    historyDetailFeedback.textContent = detail.feedback;
 
     historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
     historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);

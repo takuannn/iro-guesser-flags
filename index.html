@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Iro-Guesser -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「Iro-Guesser -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="app-shell">
@@ -91,6 +91,7 @@
               <span class="round-score-unit">pt</span>
               <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
             </div>
+            <p id="round-feedback" class="round-feedback">---</p>
           </div>
           <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
             <div id="chip-guess" class="compare-half compare-half-guess">
@@ -266,6 +267,7 @@
               <span class="round-score-unit">pt</span>
               <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
             </div>
+            <p id="history-detail-feedback" class="round-feedback">---</p>
           </div>
           <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
             <div id="history-chip-guess" class="compare-half compare-half-guess">
@@ -329,9 +331,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=5"></script>
-  <script src="ranking.js?v=5"></script>
-  <script src="flags.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="firebase-config.js?v=6"></script>
+  <script src="ranking.js?v=6"></script>
+  <script src="flags.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
