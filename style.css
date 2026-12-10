@@ -93,6 +93,34 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 22px;
+}
+
+.progress-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+
+.progress-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #94a3b8;
+  background: transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.progress-dot.is-done {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+}
+
+.progress-dot.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .hud-chip {
@@ -108,9 +136,27 @@ body {
 }
 
 .hud-best {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
   background: var(--text-primary);
   border-color: var(--text-primary);
   color: #ffffff;
+}
+
+.hud-best-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.85;
+}
+
+.hud-best-val {
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Play Section */
@@ -179,9 +225,9 @@ body {
 .pin-marker {
   position: absolute;
   width: 28px;
-  height: 38px;
-  transform: translate(-50%, -100%);
-  transform-origin: 50% 100%;
+  height: 45px;
+  transform: translate(-14px, -38px);
+  transform-origin: 14px 38px;
   pointer-events: none;
   z-index: 4;
   line-height: 0;
@@ -469,7 +515,7 @@ body {
 }
 
 .rgb-ch-badge {
-  width: 40px;
+  width: 22px;
   height: 19px;
   border-radius: 5px;
   font-size: 0.7rem;
@@ -477,24 +523,28 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   color: #ffffff;
   flex-shrink: 0;
 }
 
-.rgb-ch-jp {
+.rgb-dir-cue {
   font-size: 0.64rem;
   font-weight: 700;
-  opacity: 0.95;
-}
-
-.rgb-dir-cue {
-  font-size: 0.62rem;
-  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   flex-shrink: 0;
   line-height: 1;
   user-select: none;
+}
+
+.rgb-dir-min {
+  width: 10px;
+  text-align: right;
+}
+
+.rgb-dir-max {
+  width: 22px;
+  text-align: left;
 }
 
 .ch-r { background: #dc2626; }
@@ -935,24 +985,54 @@ body {
   background: #1e293b;
 }
 
-.btn-copy {
-  background: #ffffff;
-  color: var(--text-primary);
+.btn-final-main {
+  height: 48px;
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.final-bottom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-final-share {
+  flex: 1;
+  width: auto;
+  height: 48px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.btn-final-icon {
+  appearance: none;
+  font-family: inherit;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 10px;
   border: 1px solid var(--border-strong);
-  height: 36px;
-  font-size: 0.8rem;
-}
-
-.btn-copy:hover {
   background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
 }
 
-.copy-feedback {
-  margin: 0;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--perfect);
+.btn-final-icon:hover {
+  background: #e2e8f0;
+  border-color: var(--accent);
+}
+
+.btn-final-icon:active {
+  transform: translateY(1px);
 }
 
 /* Modals: マイ記録 / 世界ランク */
@@ -1410,5 +1490,11 @@ body {
   .btn-primary {
     height: 36px;
     font-size: 0.88rem;
+  }
+
+  .btn-final-main,
+  .btn-final-share,
+  .btn-final-icon {
+    height: 48px;
   }
 }

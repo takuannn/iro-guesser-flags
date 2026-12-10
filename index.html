@@ -5,17 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Iro-Guesser -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「Iro-Guesser -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
-      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベストのみ） -->
+      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（3連進捗ドット・BEST SCORE） -->
       <header class="top-header">
         <h1 class="app-title">Iro-Guesser <span class="app-title-sub">-国旗編-</span></h1>
         <div class="sub-bar">
-          <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
-          <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
+          <div id="hud-progress" class="progress-dots" role="status" aria-label="進行状況">
+            <span class="progress-dot is-active"></span>
+            <span class="progress-dot"></span>
+            <span class="progress-dot"></span>
+          </div>
+          <span id="hud-best" class="hud-chip hud-best">
+            <span class="hud-best-label">BEST SCORE</span>
+            <span id="hud-best-val" class="hud-best-val">---</span>
+          </span>
         </div>
       </header>
 
@@ -28,9 +35,11 @@
               <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの国旗問題画像"></canvas>
               <canvas id="canvas-color" width="600" height="450" class="hidden" aria-hidden="true"></canvas>
               <div id="pin-marker" class="pin-marker hidden" aria-hidden="true">
-                <svg class="pin-svg" viewBox="0 0 28 38" width="28" height="38" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                <svg class="pin-svg" viewBox="0 0 28 45" width="28" height="45" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                  <circle cx="14" cy="38" r="4.5" fill="none" stroke="#1E293B" stroke-width="3.2" />
+                  <circle cx="14" cy="38" r="4.5" fill="none" stroke="#FFFFFF" stroke-width="1.4" />
                   <path
-                    d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.6 12.5 23 12.5 23S26.5 23.6 26.5 14C26.5 7.1 20.9 1.5 14 1.5z"
+                    d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.4 12.5 22.5 12.5 22.5S26.5 23.4 26.5 14C26.5 7.1 20.9 1.5 14 1.5z"
                     fill="#FBBC04"
                     stroke="#1E293B"
                     stroke-width="2"
@@ -111,42 +120,42 @@
         <p id="rgb-guide" class="rgb-guide">パレットで近い色を選び、下のR・G・Bで微調整</p>
         <div id="rgb-sliders" class="rgb-sliders">
           <div class="rgb-row" data-channel="r">
-            <span class="rgb-ch-badge ch-r">R<span class="rgb-ch-jp">赤</span></span>
-            <span class="rgb-dir-cue" aria-hidden="true">弱</span>
+            <span class="rgb-ch-badge ch-r">R</span>
+            <span class="rgb-dir-cue rgb-dir-min" aria-hidden="true">0</span>
             <div class="rgb-track-wrap">
               <div id="track-bg-r" class="rgb-track-bg"></div>
               <div id="diff-band-r" class="rgb-diff-band hidden"></div>
               <div id="target-pin-r" class="rgb-target-pin hidden" aria-hidden="true"></div>
               <div id="thumb-r" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R (赤) レバー" />
+              <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R レバー" />
             </div>
-            <span class="rgb-dir-cue" aria-hidden="true">強</span>
+            <span class="rgb-dir-cue rgb-dir-max" aria-hidden="true">255</span>
           </div>
 
           <div class="rgb-row" data-channel="g">
-            <span class="rgb-ch-badge ch-g">G<span class="rgb-ch-jp">緑</span></span>
-            <span class="rgb-dir-cue" aria-hidden="true">弱</span>
+            <span class="rgb-ch-badge ch-g">G</span>
+            <span class="rgb-dir-cue rgb-dir-min" aria-hidden="true">0</span>
             <div class="rgb-track-wrap">
               <div id="track-bg-g" class="rgb-track-bg"></div>
               <div id="diff-band-g" class="rgb-diff-band hidden"></div>
               <div id="target-pin-g" class="rgb-target-pin hidden" aria-hidden="true"></div>
               <div id="thumb-g" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G (緑) レバー" />
+              <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G レバー" />
             </div>
-            <span class="rgb-dir-cue" aria-hidden="true">強</span>
+            <span class="rgb-dir-cue rgb-dir-max" aria-hidden="true">255</span>
           </div>
 
           <div class="rgb-row" data-channel="b">
-            <span class="rgb-ch-badge ch-b">B<span class="rgb-ch-jp">青</span></span>
-            <span class="rgb-dir-cue" aria-hidden="true">弱</span>
+            <span class="rgb-ch-badge ch-b">B</span>
+            <span class="rgb-dir-cue rgb-dir-min" aria-hidden="true">0</span>
             <div class="rgb-track-wrap">
               <div id="track-bg-b" class="rgb-track-bg"></div>
               <div id="diff-band-b" class="rgb-diff-band hidden"></div>
               <div id="target-pin-b" class="rgb-target-pin hidden" aria-hidden="true"></div>
               <div id="thumb-b" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B (青) レバー" />
+              <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B レバー" />
             </div>
-            <span class="rgb-dir-cue" aria-hidden="true">強</span>
+            <span class="rgb-dir-cue rgb-dir-max" aria-hidden="true">255</span>
           </div>
         </div>
 
@@ -158,7 +167,7 @@
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
-            <span class="final-date-badge">3問チャレンジ</span>
+            <span class="final-date-badge">最終結果</span>
             <span id="badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
           </div>
           <div class="final-score-line">
@@ -205,26 +214,20 @@
           </div>
         </div>
 
-        <!-- SNSシェア -->
-        <div class="share-actions">
+        <!-- リザルト操作エリア（2段構成：もう一度 ／ Xでシェア・🕒・🏆） -->
+        <button id="btn-play-again" type="button" class="btn-primary btn-final-main">もう一度</button>
+
+        <div class="final-bottom-row">
           <a
             id="btn-share-x"
-            class="btn-share-x"
+            class="btn-share-x btn-final-share"
             href="https://twitter.com/intent/tweet"
             target="_blank"
             rel="noopener noreferrer"
-          >Xで結果をシェア</a>
-          <button id="btn-copy-result" type="button" class="btn-copy">結果をコピー</button>
+          >Xでシェア</a>
+          <button id="btn-open-history" type="button" class="btn-final-icon" aria-label="履歴" title="履歴">🕒</button>
+          <button id="btn-open-ranking" type="button" class="btn-final-icon" aria-label="世界ランク" title="世界ランク">🏆</button>
         </div>
-        <p id="copy-feedback" class="copy-feedback hidden" role="status">クリップボードにコピーしました！</p>
-
-        <!-- 履歴・世界ランク（最終結果画面のみに配置） -->
-        <div class="final-nav-actions">
-          <button id="btn-open-history" type="button" class="btn-secondary-nav">🕒 履歴</button>
-          <button id="btn-open-ranking" type="button" class="btn-secondary-nav">🏆 世界ランク</button>
-        </div>
-
-        <button id="btn-play-again" type="button" class="btn-primary">もう一度遊ぶ（ランダム3問）</button>
       </section>
     </main>
   </div>
@@ -289,7 +292,7 @@
 
         <div class="rgb-sliders history-detail-rgb" aria-label="RGBバー答え合わせ（数値非表示）">
           <div class="rgb-row" data-channel="r">
-            <span class="rgb-ch-badge ch-r">R<span class="rgb-ch-jp">赤</span></span>
+            <span class="rgb-ch-badge ch-r">R</span>
             <div class="rgb-track-wrap">
               <div id="history-track-bg-r" class="rgb-track-bg"></div>
               <div id="history-diff-band-r" class="rgb-diff-band hidden"></div>
@@ -298,7 +301,7 @@
             </div>
           </div>
           <div class="rgb-row" data-channel="g">
-            <span class="rgb-ch-badge ch-g">G<span class="rgb-ch-jp">緑</span></span>
+            <span class="rgb-ch-badge ch-g">G</span>
             <div class="rgb-track-wrap">
               <div id="history-track-bg-g" class="rgb-track-bg"></div>
               <div id="history-diff-band-g" class="rgb-diff-band hidden"></div>
@@ -307,7 +310,7 @@
             </div>
           </div>
           <div class="rgb-row" data-channel="b">
-            <span class="rgb-ch-badge ch-b">B<span class="rgb-ch-jp">青</span></span>
+            <span class="rgb-ch-badge ch-b">B</span>
             <div class="rgb-track-wrap">
               <div id="history-track-bg-b" class="rgb-track-bg"></div>
               <div id="history-diff-band-b" class="rgb-diff-band hidden"></div>
@@ -337,9 +340,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=9"></script>
-  <script src="ranking.js?v=9"></script>
-  <script src="flags.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="firebase-config.js?v=10"></script>
+  <script src="ranking.js?v=10"></script>
+  <script src="flags.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

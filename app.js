@@ -65,7 +65,7 @@
 
   // DOM Elements
   const hudProgress = document.getElementById("hud-progress");
-  const hudBest = document.getElementById("hud-best");
+  const hudBestVal = document.getElementById("hud-best-val");
   const btnOpenHistory = document.getElementById("btn-open-history");
   const btnOpenRanking = document.getElementById("btn-open-ranking");
 
@@ -148,8 +148,6 @@
   const rankingSubmitStatus = document.getElementById("ranking-submit-status");
 
   const btnShareX = document.getElementById("btn-share-x");
-  const btnCopyResult = document.getElementById("btn-copy-result");
-  const copyFeedback = document.getElementById("copy-feedback");
   const btnPlayAgain = document.getElementById("btn-play-again");
 
   // Modals: History (List + Detail View) & Ranking
@@ -204,7 +202,6 @@
 
   const revealUrlState = { fakeUrl: null, realUrl: null };
   const historyUrlState = { fakeUrl: null, realUrl: null };
-  let copyTimer = null;
   let countdownTimer = null;
   let historyDetailToken = 0;
 
@@ -860,17 +857,22 @@
   }
 
   function updateHeader() {
-    const qNum = Math.min(TOTAL_ROUNDS, state.roundIndex + 1);
-    hudProgress.textContent =
-      state.phase === "final"
-        ? `${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
-        : `Q${qNum} / ${TOTAL_ROUNDS}`;
+    if (state.phase === "final") {
+      hudProgress.classList.add("hidden");
+    } else {
+      hudProgress.classList.remove("hidden");
+      const dots = hudProgress.querySelectorAll(".progress-dot");
+      dots.forEach((dot, idx) => {
+        dot.classList.toggle("is-done", idx < state.roundIndex);
+        dot.classList.toggle("is-active", idx === state.roundIndex);
+      });
+    }
 
     const store = loadHistoryStore();
     const hasPlayed = store.history.length > 0 || store.bestTotal > 0;
-    hudBest.textContent = hasPlayed
-      ? `BEST ${store.bestTotal.toLocaleString()}`
-      : "BEST ---";
+    hudBestVal.textContent = hasPlayed
+      ? store.bestTotal.toLocaleString()
+      : "---";
   }
 
   function toGrayscaleCanvas(colorImage, w, h) {
@@ -1152,7 +1154,6 @@
 
     screenPlay.classList.add("hidden");
     screenFinal.classList.remove("hidden");
-    copyFeedback.classList.add("hidden");
 
     badgeNewRecord.classList.toggle("hidden", !isNewRecord);
     finalTotal.textContent = record.totalScore.toLocaleString();
@@ -1197,7 +1198,7 @@
     btnShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
       shareText
     )}`;
-    btnCopyResult.dataset.shareText = shareText;
+    btnShareX.dataset.shareText = shareText;
 
     // ウィークリー世界ランキング状態判定（満点10名ロック時はFirestore未アクセス）
     hideAllFinalRankingWraps();
@@ -1680,31 +1681,6 @@
         "通信エラーのため登録できませんでした。時間を置いて再試行してください。";
       rankingSubmitStatus.classList.remove("hidden");
     }
-  });
-
-  btnCopyResult.addEventListener("click", async () => {
-    const text = btnCopyResult.dataset.shareText || "";
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        throw new Error("Clipboard API unavailable");
-      }
-    } catch (_err) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
-    copyFeedback.classList.remove("hidden");
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copyFeedback.classList.add("hidden");
-    }, 2200);
   });
 
   // Expose testable helpers
