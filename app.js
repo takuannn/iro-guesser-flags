@@ -80,7 +80,6 @@
   const colorCtx = canvasColor.getContext("2d", { willReadFrequently: true });
   const stageLoading = document.getElementById("stage-loading");
   const pinMarker = document.getElementById("pin-marker");
-  const countryLabel = document.getElementById("country-label");
 
   const fakeFlagImg = document.getElementById("fake-flag-img");
   const fakeFlagCanvas = document.getElementById("fake-flag-canvas");
@@ -913,7 +912,7 @@
     syncPaletteHighlight();
     updateSlidersAndPreview();
 
-    btnAction.textContent = "この色で決定";
+    btnAction.textContent = "決定";
     btnAction.disabled = true;
   }
 
@@ -938,7 +937,6 @@
       if (token !== state.loadToken) return;
       const entry = state.deck[state.roundIndex];
       const flag = entry.flag;
-      countryLabel.textContent = flag.name;
 
       try {
         const { img, svgText } = await loadFlagSvgData(flag.code);
@@ -1076,7 +1074,7 @@
     });
 
     btnAction.textContent =
-      state.roundIndex + 1 < TOTAL_ROUNDS ? "次の問題へ →" : "最終結果を見る";
+      state.roundIndex + 1 < TOTAL_ROUNDS ? "次へ" : "最終結果";
     btnAction.disabled = false;
   }
 
