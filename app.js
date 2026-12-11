@@ -18,6 +18,30 @@
   const PLAYER_NAME_STORAGE_KEY = "iro_guesser_flags_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-flags/";
 
+  // Excel標準10色 ＋ 国旗頻出6色の固定16色パレット（4×4）
+  const FIXED_PALETTE = [
+    // 1段目（赤・橙系）
+    { name: "臙脂", hex: "#800020", rgb: { r: 128, g: 0, b: 32 } },
+    { name: "濃い赤", hex: "#C00000", rgb: { r: 192, g: 0, b: 0 } },
+    { name: "赤", hex: "#FF0000", rgb: { r: 255, g: 0, b: 0 } },
+    { name: "純オレンジ", hex: "#FF6B00", rgb: { r: 255, g: 107, b: 0 } },
+    // 2段目（黄・緑系）
+    { name: "山吹", hex: "#FFC000", rgb: { r: 255, g: 192, b: 0 } },
+    { name: "黄", hex: "#FFFF00", rgb: { r: 255, g: 255, b: 0 } },
+    { name: "黄緑", hex: "#92D050", rgb: { r: 146, g: 208, b: 80 } },
+    { name: "緑", hex: "#00B050", rgb: { r: 0, g: 176, b: 80 } },
+    // 3段目（深緑・青系）
+    { name: "深緑", hex: "#006432", rgb: { r: 0, g: 100, b: 50 } },
+    { name: "空色", hex: "#6CB4EE", rgb: { r: 108, g: 180, b: 238 } },
+    { name: "水色", hex: "#00B0F0", rgb: { r: 0, g: 176, b: 240 } },
+    { name: "青", hex: "#0070C0", rgb: { r: 0, g: 112, b: 192 } },
+    // 4段目（紺・紫・茶系）
+    { name: "ロイヤルブルー", hex: "#0038A8", rgb: { r: 0, g: 56, b: 168 } },
+    { name: "濃い青", hex: "#002060", rgb: { r: 0, g: 32, b: 96 } },
+    { name: "紫", hex: "#7030A0", rgb: { r: 112, g: 48, b: 160 } },
+    { name: "茶", hex: "#8B5A2B", rgb: { r: 139, g: 90, b: 43 } },
+  ];
+
   // OKLab Scoring Configuration (国旗編おすすめ設定・色のみ5,000点満点)
   const SCORE_CONFIG = {
     maxHue: 1750,
@@ -201,6 +225,14 @@
   let countdownTimer = null;
   let historyDetailToken = 0;
 
+  function cloneFixedPalette() {
+    return FIXED_PALETTE.map((item) => ({
+      name: item.name,
+      hex: item.hex,
+      rgb: { ...item.rgb },
+    }));
+  }
+
   const state = {
     phase: "loading", // "loading" | "guessing" | "revealed" | "final"
     roundsPlan: [],
@@ -209,7 +241,7 @@
     totalScore: 0,
     history: [],
     usedHues: [],
-    paletteItems: [],
+    paletteItems: cloneFixedPalette(),
     guessRgb: { r: 128, g: 128, b: 128 },
     selectedPaletteIndex: null,
     hasInteracted: false,
@@ -882,7 +914,10 @@
       btn.style.backgroundColor = entry.hex;
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", "false");
-      btn.setAttribute("aria-label", `候補色 ${idx + 1}`);
+      btn.setAttribute(
+        "aria-label",
+        entry.name ? `${entry.name} (${entry.hex})` : `候補色 ${idx + 1}`
+      );
       btn.addEventListener("click", () => {
         if (state.phase !== "guessing") return;
         selectPaletteColor(idx);
@@ -1008,6 +1043,9 @@
       targetPins[ch].classList.add("hidden");
     }
 
+    state.paletteItems = cloneFixedPalette();
+    renderPaletteButtons(state.paletteItems);
+
     state.selectedPaletteIndex = null;
     state.hasInteracted = false;
     state.guessRgb = { r: 128, g: 128, b: 128 };
@@ -1077,14 +1115,10 @@
 
       state.usedHues[state.roundIndex] = pin.hue;
 
-      // Sync target palette item RGB with exact rendered pin RGB
-      const syncedPalette = entry.paletteItems.map((item) =>
-        item.isTarget
-          ? { ...item, rgb: { ...pin.rgb }, hex: rgbToHex(pin.rgb) }
-          : item
-      );
-      state.paletteItems = syncedPalette;
-      renderPaletteButtons(syncedPalette);
+      // 常にExcel標準10色＋汎用6色の固定16色パレットを使用
+      const fixedPalette = cloneFixedPalette();
+      state.paletteItems = fixedPalette;
+      renderPaletteButtons(fixedPalette);
 
       toGrayscaleCanvas(colorImage, w, h);
       pinMarker.style.left = `${pin.x * 100}%`;
@@ -1469,6 +1503,8 @@
     state.history = [];
     state.usedHues = [];
     state.latestRecord = null;
+    state.paletteItems = cloneFixedPalette();
+    renderPaletteButtons(state.paletteItems);
     const session = createGameSession();
     state.roundsPlan = session.rounds;
     state.deck = session.rounds.map((r) => ({ flag: r.flag, pinColor: r.pinColor }));
@@ -1904,6 +1940,7 @@
 
   // Expose testable helpers
   Object.assign(window.IroGuesserFlags, {
+    FIXED_PALETTE,
     TIME_LIMIT_SEC,
     SCORE_CONFIG,
     VALID_POOL,
