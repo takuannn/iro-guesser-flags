@@ -17,7 +17,7 @@
   --gold: #b45309;
   --gold-soft: #fffbeb;
   --shadow-card: 0 10px 30px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --flag-stage-h: clamp(104px, 17.5dvh, 166px);
+  --flag-stage-h: clamp(98px, 16.5dvh, 158px);
 }
 
 *,
@@ -71,6 +71,7 @@ body {
   gap: 5px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .app-title {
@@ -176,7 +177,7 @@ body {
   padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .flag-stage-outer {
@@ -261,8 +262,8 @@ body {
   font-weight: 800;
   color: var(--text-primary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  line-height: 1.5;
 }
 
 .guess-hint,
@@ -466,7 +467,7 @@ body {
 
 .palette-btn {
   appearance: none;
-  height: clamp(42px, 6.4dvh, 50px);
+  height: clamp(40px, 6.2dvh, 48px);
   border-radius: 8px;
   border: 1.5px solid rgba(15, 23, 42, 0.16);
   cursor: pointer;
@@ -625,10 +626,10 @@ body {
 
 /* Primary & Share Buttons */
 .btn-primary,
-.btn-copy,
 .btn-share-x,
 .btn-register-rank {
   appearance: none;
+  font-family: inherit;
   width: 100%;
   height: 39px;
   border-radius: 10px;
@@ -639,6 +640,7 @@ body {
   align-items: center;
   justify-content: center;
   text-decoration: none;
+  flex-shrink: 0;
   transition: background-color 0.14s ease, transform 0.08s ease, border-color 0.14s ease;
 }
 
@@ -660,7 +662,6 @@ body {
 }
 
 .btn-primary:active:not(:disabled),
-.btn-copy:active,
 .btn-share-x:active,
 .btn-register-rank:active:not(:disabled) {
   transform: translateY(1px);
@@ -806,6 +807,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.5;
 }
 
 .final-mini-joined {
@@ -935,52 +937,16 @@ body {
   line-height: 1.38;
 }
 
-.final-nav-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.btn-secondary-nav {
-  appearance: none;
-  font-family: inherit;
-  width: 100%;
-  height: 36px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
-}
-
-.btn-secondary-nav:hover {
-  background: #e2e8f0;
-  border-color: var(--accent);
-}
-
-.btn-secondary-nav:active {
-  transform: translateY(1px);
-}
-
-.share-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+.final-actions-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .btn-share-x {
   background: #0f172a;
   color: #ffffff;
   border: 1px solid #0f172a;
-  height: 36px;
-  font-size: 0.8rem;
 }
 
 .btn-share-x:hover {
@@ -1208,6 +1174,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.5;
 }
 
 .history-mini-joined {
@@ -1378,6 +1345,7 @@ body {
   font-weight: 800;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .ranking-empty {
@@ -1391,7 +1359,7 @@ body {
 /* 30s Countdown Timer, Ruby & Timeup Badges */
 .timer-wrap {
   width: min(260px, 90%);
-  margin: 1px auto 0;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1455,7 +1423,7 @@ body {
 .final-clear-time {
   margin-left: auto;
   font-size: 0.74rem;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1473,22 +1441,15 @@ rt {
   line-height: 1.05;
 }
 
-.country-label,
-.final-country-name,
-.history-country-name {
-  line-height: 1.5;
-  overflow: visible;
-}
-
 .final-country-name rt,
 .history-country-name rt {
   font-size: 7.5px;
 }
 
-/* Mobile Compact Fit (375x667 zero vertical scroll) */
-@media (max-width: 480px) {
+/* Mobile Portrait Compact Fit (375x667 zero vertical scroll) */
+@media (max-width: 480px) and (orientation: portrait) {
   :root {
-    --flag-stage-h: clamp(92px, 15.2dvh, 122px);
+    --flag-stage-h: clamp(86px, 14.5dvh, 118px);
   }
 
   .app-shell {
@@ -1545,12 +1506,6 @@ rt {
     padding: 6px 9px;
   }
 
-  .btn-share-x,
-  .btn-copy,
-  .btn-secondary-nav {
-    height: 34px;
-  }
-
   .preview-bar {
     height: 28px;
   }
@@ -1569,7 +1524,7 @@ rt {
   }
 
   .palette-btn {
-    height: clamp(38px, 5.7dvh, 45px);
+    height: clamp(36px, 5.4dvh, 43px);
   }
 
   .rgb-guide {
@@ -1595,5 +1550,237 @@ rt {
   .btn-final-share,
   .btn-final-icon {
     height: 48px;
+  }
+}
+
+/* Mobile Landscape Support (2-Column 1-Screen Fit) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .app-shell {
+    height: 100dvh;
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+
+  .app-card {
+    max-width: min(880px, 100%);
+    height: 100%;
+    border-radius: 14px;
+    padding: 5px 11px;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .top-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 3px;
+    gap: 10px;
+  }
+
+  .app-title {
+    font-size: 17px;
+    text-align: left;
+  }
+
+  .sub-bar {
+    gap: 10px;
+  }
+
+  .play-section {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+  }
+
+  #stage-guess,
+  #stage-reveal {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 0;
+    padding: 6px;
+  }
+
+  .flag-stage-outer {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
+  #canvas-gray,
+  #canvas-color {
+    max-height: 100%;
+  }
+
+  .reveal-flags-grid {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .flag-compare-col {
+    min-height: 0;
+  }
+
+  .flag-thumb-frame {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
+  #preview-guess,
+  #preview-reveal {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .preview-bar {
+    height: 24px;
+  }
+
+  .preview-reveal-wrap {
+    gap: 2px;
+  }
+
+  .reveal-score-row {
+    min-height: 20px;
+  }
+
+  .round-score-num {
+    font-size: 1.08rem;
+  }
+
+  .compare-half {
+    height: 23px;
+    padding: 0 7px;
+  }
+
+  #palette-grid {
+    grid-column: 2;
+    grid-row: 2;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    height: 100%;
+    min-height: 0;
+    gap: 3px 4px;
+  }
+
+  .palette-btn {
+    height: 100%;
+    min-height: 0;
+    border-radius: 6px;
+  }
+
+  .rgb-guide {
+    display: none;
+  }
+
+  #rgb-sliders {
+    grid-column: 2;
+    grid-row: 3;
+    padding: 3px 6px;
+    gap: 2px;
+    border-radius: 8px;
+  }
+
+  .rgb-row {
+    height: 18px;
+    gap: 4px;
+  }
+
+  .rgb-ch-badge {
+    width: 19px;
+    height: 16px;
+    font-size: 0.65rem;
+  }
+
+  .rgb-track-wrap,
+  .rgb-range {
+    height: 18px;
+  }
+
+  .rgb-track-bg,
+  .rgb-diff-band {
+    height: 8px;
+  }
+
+  .rgb-thumb {
+    width: 14px;
+    height: 14px;
+  }
+
+  #btn-action {
+    grid-column: 2;
+    grid-row: 4;
+    height: 32px;
+    font-size: 0.84rem;
+    border-radius: 8px;
+  }
+
+  /* Final screen 2-column fit in landscape */
+  .final-section {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-rows: auto 1fr;
+    gap: 6px 10px;
+  }
+
+  .final-summary-card {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 7px 10px;
+    gap: 4px;
+  }
+
+  .final-total {
+    font-size: 1.42rem;
+  }
+
+  .ranking-qualify-box {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 6px 9px;
+    align-self: start;
+  }
+
+  .final-list {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 4px;
+  }
+
+  .final-row {
+    padding: 4px 7px;
+  }
+
+  .final-actions-col {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .btn-final-main,
+  .btn-final-share,
+  .btn-final-icon {
+    height: 38px;
+    font-size: 0.86rem;
+  }
+
+  .btn-final-icon {
+    width: 40px;
+    min-width: 40px;
+    font-size: 18px;
+  }
+
+  .modal-card {
+    max-width: min(560px, 94vw);
+    max-height: 92dvh;
+    padding: 10px 12px;
+    gap: 7px;
   }
 }
