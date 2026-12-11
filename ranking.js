@@ -1,21 +1,38 @@
 (function () {
   "use strict";
 
-  const DEFAULT_COLLECTION_NAME = "weekly_rankings";
+  const DEFAULT_COLLECTION_NAME = "weekly_rankings_flags_v2";
   const MIN_QUALIFY_SCORE = 13000;
   const MAX_TOTAL_SCORE = 15000;
+  const MAX_CLEAR_TIME_SEC = 90;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const LOCAL_RANK_PREFIX = "iro_guesser_flags_local_weekly_ranking_";
+  const LOCAL_RANK_PREFIX = "iro_guesser_flags_v2_local_weekly_ranking_";
   const PLAYER_ID_KEY = "iro_guesser_flags_player_id";
-  const WEEKLY_REG_PREFIX = "iro_guesser_flags_weekly_reg_";
-  const WEEKLY_LOCK_KEY = "iro_guesser_flags_weekly_lock";
+  const WEEKLY_REG_PREFIX = "iro_guesser_flags_v2_weekly_reg_";
+  const WEEKLY_LOCK_KEY = "iro_guesser_flags_v2_weekly_lock";
   const LOCKED_MESSAGE =
-    "満点（15,000pt）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
+    "満点（15,000pt・最速記録）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
 
   const cacheByWeek = new Map();
   let sdkPromise = null;
+
+  function normalizeClearTime(rawVal, fallback = MAX_CLEAR_TIME_SEC) {
+    if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+      return Math.min(MAX_CLEAR_TIME_SEC, Math.max(0, Math.round(rawVal)));
+    }
+    return fallback;
+  }
+
+  function isBetterRecord(newScore, newClearTime, prevScore, prevClearTime) {
+    const ns = Math.round(Number(newScore) || 0);
+    const ps = Math.round(Number(prevScore) || 0);
+    if (ns !== ps) return ns > ps;
+    const nt = normalizeClearTime(newClearTime, MAX_CLEAR_TIME_SEC);
+    const pt = normalizeClearTime(prevClearTime, MAX_CLEAR_TIME_SEC);
+    return nt < pt;
+  }
 
   function getCollectionName() {
     const cfg = window.IRO_FIREBASE_CONFIG;
@@ -46,7 +63,6 @@
     return `${y}-${m}-${d}`;
   }
 
-  // 次回日曜 0:00 JST までのカウントダウン文字列（24時間以上は「○日 HH:MM:SS」、未満は「HH:MM:SS」）
   function getJstWeeklyCountdown(nowMs = Date.now()) {
     const jst = new Date(nowMs + JST_OFFSET_MS);
     const dayOfWeek = jst.getUTCDay();
@@ -114,7 +130,10 @@
       ) {
         return null;
       }
-      return parsed;
+      return {
+        ...parsed,
+        clearTime: normalizeClearTime(parsed.clearTime, MAX_CLEAR_TIME_SEC),
+      };
     } catch (_err) {
       return null;
     }
@@ -220,17 +239,25 @@
             : "",
         name: sanitizePlayerName(e.name),
         score: Math.round(e.score),
-        title: typeof e.title === "string" ? e.title : "特級国旗博士",
+        clearTime: normalizeClearTime(e.clearTime, MAX_CLEAR_TIME_SEC),
+        title: typeof e.title === "string" ? e.title : "特級Iro-Guesser",
         updatedAt: typeof e.updatedAt === "number" ? e.updatedAt : Date.now(),
       };
 
       if (normalized.playerId) {
         const prev = byPlayer.get(normalized.playerId);
-        // 真に高いスコアのときのみ上書き。同点は先着順(updatedAt小)を保護する
+        // 高得点、または同点で短縮タイムのときのみ上書き。同点・同タイム時は先着順(updatedAt小)を保護
         if (
           !prev ||
-          normalized.score > prev.score ||
-          (normalized.score === prev.score && normalized.updatedAt < prev.updatedAt)
+          isBetterRecord(
+            normalized.score,
+            normalized.clearTime,
+            prev.score,
+            prev.clearTime
+          ) ||
+          (normalized.score === prev.score &&
+            normalized.clearTime === prev.clearTime &&
+            normalized.updatedAt < prev.updatedAt)
         ) {
           byPlayer.set(normalized.playerId, normalized);
         }
@@ -241,7 +268,12 @@
     }
 
     return [...byPlayer.values(), ...legacyList]
-      .sort((a, b) => b.score - a.score || a.updatedAt - b.updatedAt)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          a.clearTime - b.clearTime ||
+          a.updatedAt - b.updatedAt
+      )
       .slice(0, 10);
   }
 
@@ -249,7 +281,8 @@
     return (
       Array.isArray(entries) &&
       entries.length >= 10 &&
-      Number(entries[9] && entries[9].score) >= MAX_TOTAL_SCORE
+      Number(entries[9] && entries[9].score) >= MAX_TOTAL_SCORE &&
+      normalizeClearTime(entries[9] && entries[9].clearTime, MAX_CLEAR_TIME_SEC) <= 1
     );
   }
 
@@ -308,7 +341,6 @@
   async function fetchWeeklyRanking(forceRefresh = false) {
     const weekId = getJstWeekKey();
 
-    // 満点10名ロック済みの場合はFirestore参照を一切行わずlocalStorage確定TOP10のみを返す
     const lock = getWeeklyLock(weekId);
     if (lock) {
       const result = {
@@ -378,8 +410,9 @@
     }
   }
 
-  async function submitWeeklyRanking({ name, score, title }) {
+  async function submitWeeklyRanking({ name, score, clearTime, title }) {
     const intScore = Math.round(Number(score) || 0);
+    const intClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return {
         ok: false,
@@ -412,7 +445,8 @@
       playerId,
       name: safeName,
       score: intScore,
-      title: typeof title === "string" ? title : "特級国旗博士",
+      clearTime: intClearTime,
+      title: typeof title === "string" ? title : "特級Iro-Guesser",
       updatedAt: Date.now(),
     };
 
@@ -435,7 +469,14 @@
       }
 
       const existingMine = current.find((e) => e.playerId === playerId);
-      const shouldUpdate = !existingMine || intScore > existingMine.score;
+      const shouldUpdate =
+        !existingMine ||
+        isBetterRecord(
+          intScore,
+          intClearTime,
+          existingMine.score,
+          existingMine.clearTime
+        );
       const next = shouldUpdate
         ? normalizeEntries([...current, newEntry])
         : current.slice();
@@ -453,10 +494,14 @@
       if (locked) saveWeeklyLock(weekId, next);
 
       const prevReg = getWeeklyRegistration(weekId);
+      const keepPrev =
+        prevReg &&
+        !isBetterRecord(intScore, intClearTime, prevReg.score, prevReg.clearTime);
       saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
-        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
+        score: keepPrev ? prevReg.score : intScore,
+        clearTime: keepPrev ? prevReg.clearTime : intClearTime,
       });
 
       const mode = "local_demo";
@@ -494,7 +539,15 @@
           return current;
         }
         const existingMine = current.find((e) => e.playerId === playerId);
-        if (existingMine && intScore <= existingMine.score) {
+        if (
+          existingMine &&
+          !isBetterRecord(
+            intScore,
+            intClearTime,
+            existingMine.score,
+            existingMine.clearTime
+          )
+        ) {
           rankIdx = current.findIndex((e) => e.playerId === playerId);
           return current;
         }
@@ -535,10 +588,14 @@
       }
 
       const prevReg = getWeeklyRegistration(weekId);
+      const keepPrev =
+        prevReg &&
+        !isBetterRecord(intScore, intClearTime, prevReg.score, prevReg.clearTime);
       saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
-        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
+        score: keepPrev ? prevReg.score : intScore,
+        clearTime: keepPrev ? prevReg.clearTime : intClearTime,
       });
 
       const mode = "firestore";
@@ -576,8 +633,9 @@
     }
   }
 
-  async function autoUpdateWeeklyRankingIfHigher({ score, title }) {
+  async function autoUpdateWeeklyRankingIfHigher({ score, clearTime, title }) {
     const intScore = Math.round(Number(score) || 0);
+    const intClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return { ok: false, skipped: true, reason: "below_threshold" };
     }
@@ -598,12 +656,13 @@
     if (!prev || prev.playerId !== playerId) {
       return { ok: false, skipped: true, reason: "not_registered_this_week" };
     }
-    if (intScore <= prev.score) {
+    if (!isBetterRecord(intScore, intClearTime, prev.score, prev.clearTime)) {
       return { ok: true, skipped: true, reason: "not_higher", prev };
     }
     const res = await submitWeeklyRanking({
       name: prev.name,
       score: intScore,
+      clearTime: intClearTime,
       title,
     });
     return { ...res, skipped: false, name: prev.name };
@@ -612,8 +671,11 @@
   window.IroGuesserRanking = {
     MIN_QUALIFY_SCORE,
     MAX_TOTAL_SCORE,
+    MAX_CLEAR_TIME_SEC,
     MAX_NAME_WIDTH,
     LOCKED_MESSAGE,
+    isBetterRecord,
+    normalizeClearTime,
     getCollectionName,
     getJstWeekKey,
     getJstWeeklyCountdown,

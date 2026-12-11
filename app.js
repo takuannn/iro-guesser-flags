@@ -2,38 +2,23 @@
   "use strict";
 
   const TOTAL_ROUNDS = 3;
+  const TIME_LIMIT_SEC = 30.0;
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
   const MAX_HISTORY_ITEMS = 10;
-  const RECENT_FLAGS_MAX = 18;
+  const RECENT_MAX_BY_DIFF = {
+    beginner: 8,
+    intermediate: 10,
+    advanced: 8,
+  };
   const CANVAS_WIDTH = 600;
   const CANVAS_HEIGHT = 450;
-  const HISTORY_STORAGE_KEY = "iro_guesser_flags_history_v1";
-  const RECENT_FLAGS_STORAGE_KEY = "iro_guesser_flags_recent_codes_v1";
+  const HISTORY_STORAGE_KEY = "iro_guesser_flags_v2_history";
+  const RECENT_FLAGS_STORAGE_KEY = "iro_guesser_flags_v2_recent_diff";
   const PLAYER_NAME_STORAGE_KEY = "iro_guesser_flags_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-flags/";
 
-  // Excel標準10色 ＋ 国旗頻出6色 ＝ 16色パレット（4列 × 4段）
-  const PALETTE_16 = [
-    { name: "臙脂", hex: "#800020", rgb: { r: 128, g: 0, b: 32 } },
-    { name: "濃い赤", hex: "#C00000", rgb: { r: 192, g: 0, b: 0 } },
-    { name: "赤", hex: "#FF0000", rgb: { r: 255, g: 0, b: 0 } },
-    { name: "純オレンジ", hex: "#FF6B00", rgb: { r: 255, g: 107, b: 0 } },
-    { name: "山吹", hex: "#FFC000", rgb: { r: 255, g: 192, b: 0 } },
-    { name: "黄", hex: "#FFFF00", rgb: { r: 255, g: 255, b: 0 } },
-    { name: "黄緑", hex: "#92D050", rgb: { r: 146, g: 208, b: 80 } },
-    { name: "緑", hex: "#00B050", rgb: { r: 0, g: 176, b: 80 } },
-    { name: "深緑", hex: "#006432", rgb: { r: 0, g: 100, b: 50 } },
-    { name: "空色", hex: "#6CB4EE", rgb: { r: 108, g: 180, b: 238 } },
-    { name: "水色", hex: "#00B0F0", rgb: { r: 0, g: 176, b: 240 } },
-    { name: "青", hex: "#0070C0", rgb: { r: 0, g: 112, b: 192 } },
-    { name: "ロイヤルブルー", hex: "#0038A8", rgb: { r: 0, g: 56, b: 168 } },
-    { name: "濃い青", hex: "#002060", rgb: { r: 0, g: 32, b: 96 } },
-    { name: "紫", hex: "#7030A0", rgb: { r: 112, g: 48, b: 160 } },
-    { name: "茶", hex: "#8B5A2B", rgb: { r: 139, g: 90, b: 43 } },
-  ];
-
-  // OKLab Scoring Configuration (国旗編おすすめ設定)
+  // OKLab Scoring Configuration (国旗編おすすめ設定・色のみ5,000点満点)
   const SCORE_CONFIG = {
     maxHue: 1750,
     maxChroma: 1750,
@@ -52,6 +37,7 @@
 
   const {
     FLAGS,
+    DIFFICULTY_ORDER,
     loadFlagSvgData,
     countryCodeToEmoji,
     recolorFlagSvg,
@@ -59,11 +45,15 @@
     findValidPin,
     shuffleFisherYates,
     getUniqueCountryPool,
+    createFlagGameSession,
   } = window.IroGuesserFlags;
 
   const Ranking = window.IroGuesserRanking;
+  const VALID_POOL = getUniqueCountryPool(FLAGS);
+  const FLAG_BY_CODE = new Map(FLAGS.map((f) => [String(f.code).toLowerCase(), f]));
 
   // DOM Elements
+  const appCard = document.querySelector(".app-card");
   const hudProgress = document.getElementById("hud-progress");
   const hudBestVal = document.getElementById("hud-best-val");
   const btnOpenHistory = document.getElementById("btn-open-history");
@@ -80,6 +70,9 @@
   const colorCtx = canvasColor.getContext("2d", { willReadFrequently: true });
   const stageLoading = document.getElementById("stage-loading");
   const pinMarker = document.getElementById("pin-marker");
+  const timerWrap = document.getElementById("timer-wrap");
+  const timerBarFill = document.getElementById("timer-bar-fill");
+  const timerText = document.getElementById("timer-text");
 
   const fakeFlagImg = document.getElementById("fake-flag-img");
   const fakeFlagCanvas = document.getElementById("fake-flag-canvas");
@@ -94,6 +87,7 @@
   const previewReveal = document.getElementById("preview-reveal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
+  const badgeTimeup = document.getElementById("badge-timeup");
   const roundFeedback = document.getElementById("round-feedback");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
@@ -131,6 +125,7 @@
 
   const badgeNewRecord = document.getElementById("badge-new-record");
   const finalTotal = document.getElementById("final-total");
+  const finalClearTime = document.getElementById("final-clear-time");
   const finalBarFill = document.getElementById("final-bar-fill");
   const finalRankTitle = document.getElementById("final-rank-title");
   const finalList = document.getElementById("final-list");
@@ -166,6 +161,7 @@
   const historyDetailTag = document.getElementById("history-detail-tag");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
+  const historyDetailTimeup = document.getElementById("history-detail-timeup");
   const historyDetailFeedback = document.getElementById("history-detail-feedback");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
@@ -207,114 +203,138 @@
 
   const state = {
     phase: "loading", // "loading" | "guessing" | "revealed" | "final"
+    roundsPlan: [],
     deck: [],
-    shuffledPool: [],
-    nextFallbackIdx: TOTAL_ROUNDS,
     roundIndex: 0,
     totalScore: 0,
     history: [],
     usedHues: [],
+    paletteItems: [],
     guessRgb: { r: 128, g: 128, b: 128 },
     selectedPaletteIndex: null,
+    hasInteracted: false,
     currentFlagData: null,
+    roundStartTime: 0,
+    timerRafId: null,
     loadToken: 0,
     latestRecord: null,
     rankingSubmittedThisRun: false,
   };
 
-  // --- Deck Selection (Uniform Country-Unit Fisher-Yates + 18-Country Cooldown) ---
-  function loadRecentFlagCodes() {
+  // --- Kanji Ruby Helper ---
+  function renderRuby(el, segmentsOrText, fallbackKana) {
+    if (!el) return;
+    el.innerHTML = "";
+    if (Array.isArray(segmentsOrText)) {
+      for (const seg of segmentsOrText) {
+        if (Array.isArray(seg) && seg.length >= 2) {
+          const ruby = document.createElement("ruby");
+          ruby.appendChild(document.createTextNode(String(seg[0])));
+          const rt = document.createElement("rt");
+          rt.textContent = String(seg[1]);
+          ruby.appendChild(rt);
+          el.appendChild(ruby);
+        } else {
+          el.appendChild(document.createTextNode(String(seg || "")));
+        }
+      }
+      return;
+    }
+    const text = String(segmentsOrText || "");
+    const kana = String(fallbackKana || "");
+    if (kana && /[一-龯々ヶ]/.test(text)) {
+      const ruby = document.createElement("ruby");
+      ruby.appendChild(document.createTextNode(text));
+      const rt = document.createElement("rt");
+      rt.textContent = kana;
+      ruby.appendChild(rt);
+      el.appendChild(ruby);
+      return;
+    }
+    el.textContent = text;
+  }
+
+  function renderCountryNameRuby(el, item) {
+    if (!el) return;
+    const code = String((item && item.code) || "").toLowerCase();
+    const flagRef = FLAG_BY_CODE.get(code) || item || {};
+    if (Array.isArray(flagRef.ruby)) {
+      renderRuby(el, flagRef.ruby);
+    } else {
+      renderRuby(el, (item && item.name) || flagRef.name || "---", flagRef.kana);
+    }
+  }
+
+  // --- Per-Difficulty Cooldown & 3-Round Session ---
+  function emptyRecentMap() {
+    return { beginner: [], intermediate: [], advanced: [] };
+  }
+
+  function loadRecentByDiff() {
+    const out = emptyRecentMap();
     try {
       const raw = window.localStorage.getItem(RECENT_FLAGS_STORAGE_KEY);
-      if (!raw) return [];
+      if (!raw) return out;
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      const seen = new Set();
-      const cleaned = [];
-      for (const item of parsed) {
-        const cc = String(item || "").toLowerCase();
-        if (cc && !seen.has(cc)) {
-          seen.add(cc);
-          cleaned.push(cc);
-          if (cleaned.length >= RECENT_FLAGS_MAX) break;
+      if (!parsed || typeof parsed !== "object") return out;
+      for (const diff of DIFFICULTY_ORDER) {
+        const arr = Array.isArray(parsed[diff]) ? parsed[diff] : [];
+        const maxLen = RECENT_MAX_BY_DIFF[diff] || 8;
+        const seen = new Set();
+        for (const item of arr) {
+          const cc = String(item || "").toLowerCase();
+          if (cc && !seen.has(cc)) {
+            seen.add(cc);
+            out[diff].push(cc);
+            if (out[diff].length >= maxLen) break;
+          }
         }
       }
-      return cleaned;
+      return out;
     } catch (_err) {
-      return [];
+      return emptyRecentMap();
     }
   }
 
-  function saveRecentFlagCodes(codes) {
+  function saveRecentByDiff(recentMap) {
+    const out = emptyRecentMap();
+    for (const diff of DIFFICULTY_ORDER) {
+      const arr = Array.isArray(recentMap && recentMap[diff]) ? recentMap[diff] : [];
+      const maxLen = RECENT_MAX_BY_DIFF[diff] || 8;
+      const seen = new Set();
+      for (const item of arr) {
+        const cc = String(item || "").toLowerCase();
+        if (cc && !seen.has(cc)) {
+          seen.add(cc);
+          out[diff].push(cc);
+          if (out[diff].length >= maxLen) break;
+        }
+      }
+    }
     try {
-      const seen = new Set();
-      const cleaned = [];
-      for (const item of Array.isArray(codes) ? codes : []) {
-        const cc = String(item || "").toLowerCase();
-        if (cc && !seen.has(cc)) {
-          seen.add(cc);
-          cleaned.push(cc);
-          if (cleaned.length >= RECENT_FLAGS_MAX) break;
-        }
-      }
-      window.localStorage.setItem(
-        RECENT_FLAGS_STORAGE_KEY,
-        JSON.stringify(cleaned)
-      );
-      return cleaned;
+      window.localStorage.setItem(RECENT_FLAGS_STORAGE_KEY, JSON.stringify(out));
     } catch (_err) {
-      return [];
+      // ignore storage errors
     }
+    return out;
   }
 
-  function recordRecentFlagCode(code) {
+  function recordRecentFlagCode(code, difficulty) {
     const cc = String(code || "").toLowerCase();
-    if (!cc) return [];
-    const current = loadRecentFlagCodes().filter((c) => c !== cc);
-    return saveRecentFlagCodes([cc, ...current]);
+    const diff = difficulty || (FLAG_BY_CODE.get(cc) && FLAG_BY_CODE.get(cc).difficulty);
+    if (!cc || !DIFFICULTY_ORDER.includes(diff)) return loadRecentByDiff();
+    const current = loadRecentByDiff();
+    current[diff] = [cc, ...current[diff].filter((c) => c !== cc)];
+    return saveRecentByDiff(current);
   }
 
-  function createRandomDeck(options = {}) {
-    const rng = typeof options.rng === "function" ? options.rng : Math.random;
-    const sourcePool = getUniqueCountryPool(options.pool || FLAGS);
-    const validCodes = new Set(sourcePool.map((f) => f.code));
-    const rawRecent = Array.isArray(options.recentCodes)
-      ? options.recentCodes
-      : loadRecentFlagCodes();
-    const recent = [];
-    const recentSet = new Set();
-
-    for (const code of rawRecent) {
-      const cc = String(code || "").toLowerCase();
-      if (validCodes.has(cc) && !recentSet.has(cc)) {
-        recentSet.add(cc);
-        recent.push(cc);
-        if (recent.length >= RECENT_FLAGS_MAX) break;
-      }
-    }
-
-    const fresh = shuffleFisherYates(
-      sourcePool.filter((f) => !recentSet.has(f.code)),
-      rng
-    );
-    const byCode = new Map(sourcePool.map((f) => [f.code, f]));
-    const oldestFirstRecent = recent
-      .slice()
-      .reverse()
-      .map((cc) => byCode.get(cc))
-      .filter(Boolean);
-
-    // 未出題国を優先し、3問未満の場合のみ直近履歴の古い順から解除して3カ国を確保
-    const ordered = [...fresh, ...oldestFirstRecent];
-    const deck = ordered
-      .slice(0, TOTAL_ROUNDS)
-      .map((flag) => ({ flag, preferredHue: null }));
-    const shuffledPool = ordered.map((flag) => ({ flag, preferredHue: null }));
-
-    return {
-      deck,
-      shuffledPool,
-    };
+  function createGameSession(options = {}) {
+    const recentByDiff = options.recentByDiff || loadRecentByDiff();
+    return createFlagGameSession({
+      rng: typeof options.rng === "function" ? options.rng : Math.random,
+      pool: Array.isArray(options.pool) ? options.pool : VALID_POOL,
+      recentByDiff,
+    });
   }
 
   // --- Recent 10 Games History & Best Score (localStorage) ---
@@ -520,6 +540,7 @@
   }
 
   function buildRoundFeedback(res) {
+    if (res.isUnselectedTimeout) return "時間切れ（未選択）";
     if (res.score === MAX_ROUND_SCORE) return "完璧！完全に覚えてる！";
     if (res.score >= 4750) return "ほぼ完璧！この国旗の色を熟知してますね";
 
@@ -547,36 +568,76 @@
 
   function getRankInfo(totalScore) {
     if (totalScore >= 14000) {
-      return { title: "伝説の国旗マスター", next: null };
+      return { title: "伝説のIro-Master", next: null };
     }
     if (totalScore >= 13000) {
       return {
-        title: "特級国旗博士",
-        next: { title: "伝説の国旗マスター", min: 14000 },
+        title: "特級Iro-Guesser",
+        next: { title: "伝説のIro-Master", min: 14000 },
       };
     }
     if (totalScore >= 11000) {
       return {
-        title: "熟練の国旗ハンター",
-        next: { title: "特級国旗博士", min: 13000 },
+        title: "熟練の色探究者",
+        next: { title: "特級Iro-Guesser", min: 13000 },
       };
     }
     if (totalScore >= 9000) {
       return {
-        title: "エリート国旗戦士",
-        next: { title: "熟練の国旗ハンター", min: 11000 },
+        title: "エリート色戦士",
+        next: { title: "熟練の色探究者", min: 11000 },
       };
     }
     if (totalScore >= 7000) {
       return {
-        title: "見習い国旗マン",
-        next: { title: "エリート国旗戦士", min: 9000 },
+        title: "駆け出し色マニア",
+        next: { title: "エリート色戦士", min: 9000 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "見習い国旗マン", min: 7000 },
+      next: { title: "駆け出し色マニア", min: 7000 },
     };
+  }
+
+  // --- 30秒カウントダウンタイマー ---
+  function stopRoundTimer() {
+    if (state.timerRafId !== null) {
+      cancelAnimationFrame(state.timerRafId);
+      state.timerRafId = null;
+    }
+  }
+
+  function renderTimerUi(remainingSec) {
+    if (!timerWrap || !timerBarFill || !timerText) return;
+    const safeRem = Math.max(0, Math.min(TIME_LIMIT_SEC, remainingSec));
+    const pct = Math.max(0, Math.min(100, (safeRem / TIME_LIMIT_SEC) * 100));
+    timerBarFill.style.width = `${pct}%`;
+    timerText.textContent = `${safeRem.toFixed(1)}s`;
+    timerWrap.classList.toggle("is-warning", safeRem <= 5.0);
+  }
+
+  function startRoundTimer() {
+    stopRoundTimer();
+    state.roundStartTime = performance.now();
+    renderTimerUi(TIME_LIMIT_SEC);
+
+    const tick = () => {
+      if (state.phase !== "guessing") return;
+      const elapsedSec = Math.max(
+        0,
+        (performance.now() - state.roundStartTime) / 1000
+      );
+      if (elapsedSec >= TIME_LIMIT_SEC) {
+        renderTimerUi(0);
+        submitCurrentGuess({ elapsedSec: TIME_LIMIT_SEC, timedOut: true });
+        return;
+      }
+      renderTimerUi(TIME_LIMIT_SEC - elapsedSec);
+      state.timerRafId = requestAnimationFrame(tick);
+    };
+
+    state.timerRafId = requestAnimationFrame(tick);
   }
 
   // --- SVG Sizing & Aspect-Ratio Preservation ---
@@ -684,6 +745,7 @@
     natSize,
     targetRgb,
     guessRgb,
+    isUnselected,
     pin,
     fakeImgEl,
     fakeCanvasEl,
@@ -714,6 +776,28 @@
     });
     urlState.realUrl = URL.createObjectURL(realBlob);
     realImgEl.src = urlState.realUrl;
+
+    if (isUnselected) {
+      fakeImgEl.classList.add("hidden");
+      fakeCanvasEl.classList.remove("hidden");
+      if (colorImage) {
+        fakeCanvasEl.width = colorImage.width;
+        fakeCanvasEl.height = colorImage.height;
+        fakeCanvasEl.style.aspectRatio = `${colorImage.width} / ${colorImage.height}`;
+        const src = colorImage.data;
+        const out = fakeCtxEl.createImageData(colorImage.width, colorImage.height);
+        const dst = out.data;
+        for (let i = 0; i < src.length; i += 4) {
+          const lum = Math.round(0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2]);
+          dst[i] = lum;
+          dst[i + 1] = lum;
+          dst[i + 2] = lum;
+          dst[i + 3] = src[i + 3];
+        }
+        fakeCtxEl.putImageData(out, 0, 0);
+      }
+      return;
+    }
 
     const recolored = recolorFlagSvg(svgText, targetRgb, guessRgb);
     if (recolored.replacedCount > 0) {
@@ -751,20 +835,23 @@
   function renderVisualRgbBars({
     guessRgb,
     targetRgb,
+    isUnselected,
     trackBgsMap,
     diffBandsMap,
     targetPinsMap,
     thumbsMap,
     slidersMap,
   }) {
-    const { r, g, b } = guessRgb;
+    const safeGuess = guessRgb || { r: 128, g: 128, b: 128 };
+    const { r, g, b } = safeGuess;
     trackBgsMap.r.style.background = `linear-gradient(to right, rgb(0, ${g}, ${b}), rgb(255, ${g}, ${b}))`;
     trackBgsMap.g.style.background = `linear-gradient(to right, rgb(${r}, 0, ${b}), rgb(${r}, 255, ${b}))`;
     trackBgsMap.b.style.background = `linear-gradient(to right, rgb(${r}, ${g}, 0), rgb(${r}, ${g}, 255))`;
 
     for (const ch of ["r", "g", "b"]) {
-      const gVal = guessRgb[ch];
+      const gVal = safeGuess[ch];
       const tVal = targetRgb[ch];
+      thumbsMap[ch].classList.toggle("hidden", Boolean(isUnselected));
       thumbsMap[ch].style.left = `calc(8px + (100% - 16px) * ${gVal / 255})`;
       if (slidersMap && slidersMap[ch]) {
         slidersMap[ch].value = String(gVal);
@@ -775,7 +862,7 @@
 
       const lo = Math.min(gVal, tVal) / 255;
       const hi = Math.max(gVal, tVal) / 255;
-      if (lo === hi) {
+      if (isUnselected || lo === hi) {
         diffBandsMap[ch].classList.add("hidden");
       } else {
         diffBandsMap[ch].style.left = `calc(8px + (100% - 16px) * ${lo})`;
@@ -786,17 +873,16 @@
   }
 
   // --- UI Synchronization ---
-  function renderPaletteButtons() {
+  function renderPaletteButtons(items = state.paletteItems) {
     paletteGrid.innerHTML = "";
-    PALETTE_16.forEach((entry, idx) => {
+    items.forEach((entry, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "palette-btn";
       btn.style.backgroundColor = entry.hex;
-      btn.title = `${entry.name} (${entry.hex})`;
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", "false");
-      btn.setAttribute("aria-label", entry.name);
+      btn.setAttribute("aria-label", `候補色 ${idx + 1}`);
       btn.addEventListener("click", () => {
         if (state.phase !== "guessing") return;
         selectPaletteColor(idx);
@@ -824,17 +910,27 @@
     for (const ch of ["r", "g", "b"]) {
       const val = channels[ch];
       sliders[ch].value = String(val);
+      thumbs[ch].classList.remove("hidden");
       thumbs[ch].style.left = `calc(8px + (100% - 16px) * ${val / 255})`;
     }
 
-    previewBar.style.backgroundColor = rgbStr(state.guessRgb);
+    previewBar.style.backgroundColor = state.hasInteracted
+      ? rgbStr(state.guessRgb)
+      : "#e2e8f0";
+  }
+
+  function markInteracted() {
+    state.hasInteracted = true;
+    btnAction.textContent = "決定";
+    btnAction.disabled = false;
   }
 
   function selectPaletteColor(idx) {
-    const item = PALETTE_16[idx];
+    const item = state.paletteItems[idx];
     if (!item) return;
     state.selectedPaletteIndex = idx;
     state.guessRgb = { ...item.rgb };
+    markInteracted();
     syncPaletteHighlight();
     updateSlidersAndPreview();
   }
@@ -843,8 +939,9 @@
     if (state.phase !== "guessing") return;
     const v = Math.min(255, Math.max(0, Number(rawVal) || 0));
     state.guessRgb[ch] = v;
+    markInteracted();
 
-    const exactMatch = PALETTE_16.findIndex(
+    const exactMatch = state.paletteItems.findIndex(
       (p) =>
         p.rgb.r === state.guessRgb.r &&
         p.rgb.g === state.guessRgb.g &&
@@ -892,6 +989,7 @@
   }
 
   function resetToGuessingView() {
+    if (appCard) appCard.classList.remove("is-final");
     screenFinal.classList.add("hidden");
     screenPlay.classList.remove("hidden", "is-revealed");
     screenPlay.classList.add("is-guessing");
@@ -901,6 +999,7 @@
 
     previewReveal.classList.add("hidden");
     previewGuess.classList.remove("hidden");
+    if (badgeTimeup) badgeTimeup.classList.add("hidden");
 
     paletteGrid.classList.remove("is-locked");
     for (const ch of ["r", "g", "b"]) {
@@ -910,21 +1009,24 @@
     }
 
     state.selectedPaletteIndex = null;
+    state.hasInteracted = false;
     state.guessRgb = { r: 128, g: 128, b: 128 };
     syncPaletteHighlight();
     updateSlidersAndPreview();
+    renderTimerUi(TIME_LIMIT_SEC);
 
-    btnAction.textContent = "決定";
+    btnAction.textContent = "色を選択してください";
     btnAction.disabled = true;
   }
 
   function prefetchNext() {
     const nextIdx = state.roundIndex + 1;
-    if (nextIdx >= state.deck.length) return;
-    loadFlagSvgData(state.deck[nextIdx].flag.code).catch(() => {});
+    if (nextIdx >= state.roundsPlan.length) return;
+    loadFlagSvgData(state.roundsPlan[nextIdx].flag.code).catch(() => {});
   }
 
   async function startRound() {
+    stopRoundTimer();
     const token = ++state.loadToken;
     state.phase = "loading";
     updateHeader();
@@ -935,97 +1037,123 @@
     grayCtx.clearRect(0, 0, canvasGray.width, canvasGray.height);
     colorCtx.clearRect(0, 0, canvasColor.width, canvasColor.height);
 
-    while (true) {
+    const entry = state.roundsPlan[state.roundIndex];
+    if (!entry || !entry.flag) return;
+    const flag = entry.flag;
+
+    try {
+      const { img, svgText } = await loadFlagSvgData(flag.code);
       if (token !== state.loadToken) return;
-      const entry = state.deck[state.roundIndex];
-      const flag = entry.flag;
 
-      try {
-        const { img, svgText } = await loadFlagSvgData(flag.code);
-        if (token !== state.loadToken) return;
+      const natSize = getSvgIntrinsicSize(img, svgText);
+      const { w, h } = fitCanvasSize(natSize.w, natSize.h, CANVAS_WIDTH, CANVAS_HEIGHT);
+      canvasColor.width = w;
+      canvasColor.height = h;
+      canvasGray.width = w;
+      canvasGray.height = h;
+      canvasGray.style.aspectRatio = `${w} / ${h}`;
+      canvasColor.style.aspectRatio = `${w} / ${h}`;
 
-        const natSize = getSvgIntrinsicSize(img, svgText);
-        const { w, h } = fitCanvasSize(natSize.w, natSize.h, CANVAS_WIDTH, CANVAS_HEIGHT);
-        canvasColor.width = w;
-        canvasColor.height = h;
-        canvasGray.width = w;
-        canvasGray.height = h;
-        canvasGray.style.aspectRatio = `${w} / ${h}`;
-        canvasColor.style.aspectRatio = `${w} / ${h}`;
+      colorCtx.clearRect(0, 0, w, h);
+      colorCtx.drawImage(img, 0, 0, w, h);
+      const colorImage = colorCtx.getImageData(0, 0, w, h);
 
-        colorCtx.clearRect(0, 0, w, h);
-        colorCtx.drawImage(img, 0, 0, w, h);
-        const colorImage = colorCtx.getImageData(0, 0, w, h);
+      const excludedHues = state.usedHues.slice(0, state.roundIndex);
+      const preferredHue = entry.pinColor ? entry.pinColor.hue : null;
+      const preferredRgb = entry.pinColor ? entry.pinColor.rgb : null;
+      const pin = findValidPin(
+        colorImage,
+        w,
+        h,
+        preferredHue,
+        Math.random,
+        excludedHues,
+        preferredRgb
+      );
 
-        const excludedHues = state.usedHues.slice(0, state.roundIndex);
-        const pin = findValidPin(
-          colorImage,
-          w,
-          h,
-          entry.preferredHue,
-          Math.random,
-          excludedHues
-        );
-
-        if (!pin) {
-          throw new Error(`No valid chromatic pin found for ${flag.code}`);
-        }
-
-        state.usedHues[state.roundIndex] = pin.hue;
-
-        toGrayscaleCanvas(colorImage, w, h);
-        pinMarker.style.left = `${pin.x * 100}%`;
-        pinMarker.style.top = `${pin.y * 100}%`;
-        pinMarker.classList.remove("hidden");
-        stageLoading.classList.add("hidden");
-
-        recordRecentFlagCode(flag.code);
-
-        state.currentFlagData = {
-          flag,
-          svgText,
-          natSize,
-          colorImage,
-          pin,
-        };
-        state.phase = "guessing";
-        btnAction.disabled = false;
-        prefetchNext();
-        return;
-      } catch (_err) {
-        if (token !== state.loadToken) return;
-        if (state.nextFallbackIdx < state.shuffledPool.length) {
-          state.deck[state.roundIndex] =
-            state.shuffledPool[state.nextFallbackIdx++];
-        } else {
-          stageLoading.textContent =
-            "国旗の読み込みに失敗しました。再読み込みしてください。";
-          return;
-        }
+      if (!pin) {
+        throw new Error(`No valid chromatic pin found for ${flag.code}`);
       }
+
+      state.usedHues[state.roundIndex] = pin.hue;
+
+      // Sync target palette item RGB with exact rendered pin RGB
+      const syncedPalette = entry.paletteItems.map((item) =>
+        item.isTarget
+          ? { ...item, rgb: { ...pin.rgb }, hex: rgbToHex(pin.rgb) }
+          : item
+      );
+      state.paletteItems = syncedPalette;
+      renderPaletteButtons(syncedPalette);
+
+      toGrayscaleCanvas(colorImage, w, h);
+      pinMarker.style.left = `${pin.x * 100}%`;
+      pinMarker.style.top = `${pin.y * 100}%`;
+      pinMarker.classList.remove("hidden");
+      stageLoading.classList.add("hidden");
+
+      recordRecentFlagCode(flag.code, flag.difficulty);
+
+      state.currentFlagData = {
+        flag,
+        svgText,
+        natSize,
+        colorImage,
+        pin,
+      };
+      state.phase = "guessing";
+      startRoundTimer();
+      prefetchNext();
+    } catch (_err) {
+      if (token !== state.loadToken) return;
+      stageLoading.textContent =
+        "国旗の読み込みに失敗しました。再読み込みしてください。";
     }
   }
 
-  function submitCurrentGuess() {
+  function submitCurrentGuess(options = {}) {
     if (state.phase !== "guessing" || !state.currentFlagData) return;
+
+    const timedOut = Boolean(options.timedOut);
+    const isUnselectedTimeout = timedOut && !state.hasInteracted;
+    if (!state.hasInteracted && !timedOut) return;
+
+    stopRoundTimer();
     state.phase = "revealed";
 
     const { flag, pin, svgText, natSize, colorImage } = state.currentFlagData;
     const targetRgb = { ...pin.rgb };
-    const guessRgb = { ...state.guessRgb };
-    const res = calculateScore(targetRgb, guessRgb);
+    const guessRgb = isUnselectedTimeout ? null : { ...state.guessRgb };
+
+    const rawElapsedSec = timedOut
+      ? TIME_LIMIT_SEC
+      : typeof options.elapsedSec === "number" && Number.isFinite(options.elapsedSec)
+        ? Math.max(0, Math.min(TIME_LIMIT_SEC, options.elapsedSec))
+        : state.roundStartTime > 0
+          ? Math.max(0, Math.min(TIME_LIMIT_SEC, (performance.now() - state.roundStartTime) / 1000))
+          : 0;
+
+    const res = isUnselectedTimeout
+      ? { score: 0, isUnselectedTimeout: true }
+      : calculateScore(targetRgb, guessRgb);
     const feedback = buildRoundFeedback(res);
 
     state.totalScore += res.score;
     state.history.push({
       code: flag.code,
       name: flag.name,
+      kana: flag.kana,
+      ruby: flag.ruby,
+      difficulty: flag.difficulty,
       guessRgb,
       targetRgb,
-      guessHex: rgbToHex(guessRgb),
+      guessHex: guessRgb ? rgbToHex(guessRgb) : null,
       targetHex: rgbToHex(targetRgb),
       score: res.score,
       feedback,
+      elapsedSec: rawElapsedSec,
+      rawElapsedSec,
+      isUnselectedTimeout,
     });
 
     screenPlay.classList.remove("is-guessing");
@@ -1033,14 +1161,19 @@
 
     stageGuess.classList.add("hidden");
     stageReveal.classList.remove("hidden");
-    revealCountryLabel.textContent = flag.name;
-    revealTag.textContent = res.score === MAX_ROUND_SCORE ? "PERFECT!" : "答え合わせ";
+    renderCountryNameRuby(revealCountryLabel, flag);
+    revealTag.textContent = isUnselectedTimeout
+      ? "TIME UP"
+      : res.score === MAX_ROUND_SCORE
+        ? "PERFECT!"
+        : "答え合わせ";
     renderCompareFlagPair({
       svgText,
       colorImage,
       natSize,
       targetRgb,
       guessRgb,
+      isUnselected: isUnselectedTimeout,
       pin,
       fakeImgEl: fakeFlagImg,
       fakeCanvasEl: fakeFlagCanvas,
@@ -1054,11 +1187,20 @@
     previewReveal.classList.remove("hidden");
     roundScoreNum.textContent = res.score.toLocaleString();
     badgePerfect.classList.toggle("hidden", res.score !== MAX_ROUND_SCORE);
+    if (badgeTimeup) {
+      badgeTimeup.classList.toggle("hidden", !isUnselectedTimeout);
+    }
     roundFeedback.textContent = feedback;
 
-    chipGuess.style.backgroundColor = rgbStr(guessRgb);
-    chipGuess.style.color = getContrastTextColor(guessRgb);
-    chipGuessVal.textContent = rgbToHex(guessRgb);
+    if (guessRgb) {
+      chipGuess.style.backgroundColor = rgbStr(guessRgb);
+      chipGuess.style.color = getContrastTextColor(guessRgb);
+      chipGuessVal.textContent = rgbToHex(guessRgb);
+    } else {
+      chipGuess.style.backgroundColor = "#e2e8f0";
+      chipGuess.style.color = "#475569";
+      chipGuessVal.textContent = "未選択";
+    }
 
     chipTarget.style.backgroundColor = rgbStr(targetRgb);
     chipTarget.style.color = getContrastTextColor(targetRgb);
@@ -1068,6 +1210,7 @@
     renderVisualRgbBars({
       guessRgb,
       targetRgb,
+      isUnselected: isUnselectedTimeout,
       trackBgsMap: trackBgs,
       diffBandsMap: diffBands,
       targetPinsMap: targetPins,
@@ -1146,17 +1289,28 @@
     rankingLockedWrap.classList.remove("hidden");
   }
 
+  function formatClearTimeSec(val) {
+    return Math.min(90, Math.max(0, Math.ceil(Number(val) || 0)));
+  }
+
   async function renderFinalScreen(record, isNewRecord) {
+    stopRoundTimer();
     state.phase = "final";
     state.latestRecord = record;
     state.rankingSubmittedThisRun = false;
     updateHeader();
 
+    if (appCard) appCard.classList.add("is-final");
     screenPlay.classList.add("hidden");
     screenFinal.classList.remove("hidden");
 
+    const clearTime = formatClearTimeSec(record.clearTime);
+
     badgeNewRecord.classList.toggle("hidden", !isNewRecord);
     finalTotal.textContent = record.totalScore.toLocaleString();
+    if (finalClearTime) {
+      finalClearTime.textContent = `タイム ${clearTime}s`;
+    }
     const pct = Math.min(100, (record.totalScore / MAX_TOTAL_SCORE) * 100);
     finalBarFill.style.width = `${pct}%`;
 
@@ -1175,13 +1329,17 @@
       flagImg.alt = item.name;
       const nameEl = document.createElement("span");
       nameEl.className = "final-country-name";
-      nameEl.textContent = item.name;
+      renderCountryNameRuby(nameEl, item);
       country.append(flagImg, nameEl);
 
       const joined = document.createElement("div");
       joined.className = "final-mini-joined";
       const gHalf = document.createElement("div");
-      gHalf.style.backgroundColor = item.guessHex;
+      if (item.guessHex) {
+        gHalf.style.backgroundColor = item.guessHex;
+      } else {
+        gHalf.className = "final-mini-unselected";
+      }
       const tHalf = document.createElement("div");
       tHalf.style.backgroundColor = item.targetHex;
       joined.append(gHalf, tHalf);
@@ -1200,7 +1358,7 @@
     )}`;
     btnShareX.dataset.shareText = shareText;
 
-    // ウィークリー世界ランキング状態判定（満点10名ロック時はFirestore未アクセス）
+    // ウィークリー世界ランキング状態判定
     hideAllFinalRankingWraps();
 
     if (Ranking.getWeeklyLock()) {
@@ -1231,12 +1389,18 @@
       return;
     }
 
-    // 同週登録済みの同一キャッシュ：真に高いスコアのときのみ自動上書き（同点以下は先着保護）
     rankingAutoWrap.classList.remove("hidden");
-    if (record.totalScore > weekReg.score) {
+    const isBetter = Ranking.isBetterRecord(
+      record.totalScore,
+      clearTime,
+      weekReg.score,
+      weekReg.clearTime
+    );
+    if (isBetter) {
       rankingAutoText.textContent = "今週の世界ランキングを更新中...";
       const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
         score: record.totalScore,
+        clearTime,
         title: record.rankTitle,
       });
       if (res.locked || res.reason === "week_locked") {
@@ -1250,7 +1414,9 @@
           "通信エラーのため記録更新を送信できませんでした。";
       }
     } else {
-      rankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${weekReg.name} ／ 最高 ${weekReg.score.toLocaleString()} pt）`;
+      const regTime =
+        typeof weekReg.clearTime === "number" ? ` · ${weekReg.clearTime}s` : "";
+      rankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${weekReg.name} ／ 最高 ${weekReg.score.toLocaleString()} pt${regTime}）`;
     }
   }
 
@@ -1259,16 +1425,30 @@
     const rounds = state.history.map((item) => ({
       code: item.code,
       name: item.name,
-      guessRgb: { ...item.guessRgb },
+      kana: item.kana,
+      ruby: item.ruby,
+      guessRgb: item.guessRgb ? { ...item.guessRgb } : null,
       targetRgb: { ...item.targetRgb },
       guessHex: item.guessHex,
       targetHex: item.targetHex,
       score: item.score,
       feedback: item.feedback,
+      elapsedSec: item.elapsedSec,
+      rawElapsedSec: item.rawElapsedSec,
+      isUnselectedTimeout: Boolean(item.isUnselectedTimeout),
     }));
+    const totalRawSec = rounds.reduce(
+      (sum, r) => sum + (Number(r.rawElapsedSec ?? r.elapsedSec) || 0),
+      0
+    );
+    const clearTime = Math.min(
+      TOTAL_ROUNDS * TIME_LIMIT_SEC,
+      Math.max(0, Math.ceil(totalRawSec))
+    );
     const gameEntry = {
       playedAt: Date.now(),
       totalScore: state.totalScore,
+      clearTime,
       rankTitle: rank.title,
       rounds,
     };
@@ -1283,15 +1463,15 @@
   }
 
   function startNewGame() {
+    stopRoundTimer();
     state.roundIndex = 0;
     state.totalScore = 0;
     state.history = [];
     state.usedHues = [];
     state.latestRecord = null;
-    const { deck, shuffledPool } = createRandomDeck();
-    state.deck = deck;
-    state.shuffledPool = shuffledPool;
-    state.nextFallbackIdx = TOTAL_ROUNDS;
+    const session = createGameSession();
+    state.roundsPlan = session.rounds;
+    state.deck = session.rounds.map((r) => ({ flag: r.flag, pinColor: r.pinColor }));
     startRound();
   }
 
@@ -1306,11 +1486,21 @@
   }
 
   function resolveHistoryRound(rawRound) {
-    const guessRgb = normalizeRgb(rawRound.guessRgb, rawRound.guessHex);
+    const code = String(rawRound.code || "").toLowerCase();
+    const flagRef = FLAG_BY_CODE.get(code);
+    const isUnselectedTimeout =
+      Boolean(rawRound.isUnselectedTimeout) || !rawRound.guessHex;
+    const guessRgb = isUnselectedTimeout
+      ? null
+      : normalizeRgb(rawRound.guessRgb, rawRound.guessHex);
     const targetRgb = normalizeRgb(rawRound.targetRgb, rawRound.targetHex);
-    const guessHex = rawRound.guessHex || rgbToHex(guessRgb);
+    const guessHex = isUnselectedTimeout
+      ? null
+      : rawRound.guessHex || rgbToHex(guessRgb);
     const targetHex = rawRound.targetHex || rgbToHex(targetRgb);
-    const computed = calculateScore(targetRgb, guessRgb);
+    const computed = isUnselectedTimeout
+      ? { score: 0, isUnselectedTimeout: true }
+      : calculateScore(targetRgb, guessRgb);
     const score =
       typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
         ? Math.round(rawRound.score)
@@ -1322,14 +1512,17 @@
     const feedback = rawFeedback.replace(/\u3082\u3046\u3061\u3087\u3044/g, "もうちょっと");
 
     return {
-      code: String(rawRound.code || "").toLowerCase(),
-      name: rawRound.name || "---",
+      code,
+      name: rawRound.name || (flagRef && flagRef.name) || "---",
+      kana: rawRound.kana || (flagRef && flagRef.kana) || "",
+      ruby: rawRound.ruby || (flagRef && flagRef.ruby) || null,
       guessRgb,
       targetRgb,
       guessHex,
       targetHex,
       score,
       feedback,
+      isUnselectedTimeout,
     };
   }
 
@@ -1347,19 +1540,31 @@
     historyList.classList.add("hidden");
     historyDetailView.classList.remove("hidden");
 
-    historyDetailCountry.textContent = detail.name;
-    historyDetailTag.textContent =
-      detail.score === MAX_ROUND_SCORE ? "PERFECT!" : "答え合わせ";
+    renderCountryNameRuby(historyDetailCountry, detail);
+    historyDetailTag.textContent = detail.isUnselectedTimeout
+      ? "TIME UP"
+      : detail.score === MAX_ROUND_SCORE
+        ? "PERFECT!"
+        : "答え合わせ";
     historyDetailScore.textContent = detail.score.toLocaleString();
     historyDetailPerfect.classList.toggle(
       "hidden",
       detail.score !== MAX_ROUND_SCORE
     );
+    if (historyDetailTimeup) {
+      historyDetailTimeup.classList.toggle("hidden", !detail.isUnselectedTimeout);
+    }
     historyDetailFeedback.textContent = detail.feedback;
 
-    historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
-    historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
-    historyChipGuessVal.textContent = detail.guessHex;
+    if (detail.guessRgb) {
+      historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
+      historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
+      historyChipGuessVal.textContent = detail.guessHex;
+    } else {
+      historyChipGuess.style.backgroundColor = "#e2e8f0";
+      historyChipGuess.style.color = "#475569";
+      historyChipGuessVal.textContent = "未選択";
+    }
 
     historyChipTarget.style.backgroundColor = rgbStr(detail.targetRgb);
     historyChipTarget.style.color = getContrastTextColor(detail.targetRgb);
@@ -1368,6 +1573,7 @@
     renderVisualRgbBars({
       guessRgb: detail.guessRgb,
       targetRgb: detail.targetRgb,
+      isUnselected: detail.isUnselectedTimeout,
       trackBgsMap: historyTrackBgs,
       diffBandsMap: historyDiffBands,
       targetPinsMap: historyTargetPins,
@@ -1399,6 +1605,7 @@
         natSize,
         targetRgb: detail.targetRgb,
         guessRgb: detail.guessRgb,
+        isUnselected: detail.isUnselectedTimeout,
         pin: null,
         fakeImgEl: historyFakeFlagImg,
         fakeCanvasEl: historyFakeFlagCanvas,
@@ -1441,9 +1648,11 @@
       const rankPill = document.createElement("span");
       rankPill.className = "history-rank-pill";
       rankPill.textContent = game.rankTitle || "---";
+      const timeSuffix =
+        typeof game.clearTime === "number" ? ` · ${game.clearTime}s` : "";
       const totalEl = document.createElement("span");
       totalEl.className = "history-total";
-      totalEl.textContent = `${Number(game.totalScore || 0).toLocaleString()} pt`;
+      totalEl.textContent = `${Number(game.totalScore || 0).toLocaleString()} pt${timeSuffix}`;
       right.append(rankPill, totalEl);
 
       head.append(dateEl, right);
@@ -1452,31 +1661,36 @@
       roundsWrap.className = "history-rounds";
 
       for (const r of game.rounds || []) {
+        const resolved = resolveHistoryRound(r);
         const rBtn = document.createElement("button");
         rBtn.type = "button";
         rBtn.className = "history-round-row";
-        rBtn.setAttribute("aria-label", `${r.name} の答え合わせ詳細を見る`);
+        rBtn.setAttribute("aria-label", `${resolved.name} の答え合わせ詳細を見る`);
 
         const img = document.createElement("img");
         img.className = "history-flag-img";
-        img.src = `assets/flags/${r.code}.svg`;
-        img.alt = r.name;
+        img.src = `assets/flags/${resolved.code}.svg`;
+        img.alt = resolved.name;
 
         const nameEl = document.createElement("span");
         nameEl.className = "history-country-name";
-        nameEl.textContent = r.name;
+        renderCountryNameRuby(nameEl, resolved);
 
         const joined = document.createElement("div");
         joined.className = "history-mini-joined";
         const gHalf = document.createElement("div");
-        gHalf.style.backgroundColor = r.guessHex;
+        if (resolved.guessHex) {
+          gHalf.style.backgroundColor = resolved.guessHex;
+        } else {
+          gHalf.className = "final-mini-unselected";
+        }
         const tHalf = document.createElement("div");
-        tHalf.style.backgroundColor = r.targetHex;
+        tHalf.style.backgroundColor = resolved.targetHex;
         joined.append(gHalf, tHalf);
 
         const sEl = document.createElement("span");
         sEl.className = "history-round-score";
-        sEl.textContent = `${Number(r.score || 0).toLocaleString()} pt`;
+        sEl.textContent = `${Number(resolved.score || 0).toLocaleString()} pt`;
 
         const chevron = document.createElement("span");
         chevron.className = "history-round-chevron";
@@ -1567,9 +1781,13 @@
         userCol.appendChild(youEl);
       }
 
+      const timeStr =
+        typeof entry.clearTime === "number" && Number.isFinite(entry.clearTime)
+          ? ` · ${Math.max(0, Math.round(entry.clearTime))}s`
+          : "";
       const scoreEl = document.createElement("span");
       scoreEl.className = "ranking-user-score";
-      scoreEl.textContent = `${entry.score.toLocaleString()} pt`;
+      scoreEl.textContent = `${entry.score.toLocaleString()} pt${timeStr}`;
 
       row.append(posEl, userCol, scoreEl);
       rankingList.appendChild(row);
@@ -1655,6 +1873,7 @@
     const res = await Ranking.submitWeeklyRanking({
       name: safeName,
       score: state.latestRecord.totalScore,
+      clearTime: formatClearTimeSec(state.latestRecord.clearTime),
       title: state.latestRecord.rankTitle,
     });
 
@@ -1685,9 +1904,10 @@
 
   // Expose testable helpers
   Object.assign(window.IroGuesserFlags, {
-    PALETTE_16,
+    TIME_LIMIT_SEC,
     SCORE_CONFIG,
-    createRandomDeck,
+    VALID_POOL,
+    createGameSession,
     calculateScore,
     buildShareText,
     getRankInfo,
@@ -1695,6 +1915,9 @@
     loadHistoryStore,
     recordCompletedGame,
     renderFinalScreen,
+    finishGame,
+    startNewGame,
+    submitCurrentGuess,
     openHistoryModal,
     openHistoryRoundDetail,
     showHistoryListView,
@@ -1702,13 +1925,15 @@
     getSvgIntrinsicSize,
     fitCanvasSize,
     startRound,
-    loadRecentFlagCodes,
-    saveRecentFlagCodes,
+    renderTimerUi,
+    renderRuby,
+    loadRecentByDiff,
+    saveRecentByDiff,
     recordRecentFlagCode,
-    RECENT_FLAGS_MAX,
+    RECENT_MAX_BY_DIFF,
+    getCurrentState: () => state,
   });
 
   // Boot directly into Q1 / 3
-  renderPaletteButtons();
   startNewGame();
 })();

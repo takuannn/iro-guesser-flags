@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Iro-Guesser -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「Iro-Guesser -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
@@ -54,6 +54,12 @@
           <div class="flag-caption-row flag-caption-center">
             <span class="guess-hint">ピンが刺さった場所の色を当てよう</span>
           </div>
+          <div id="timer-wrap" class="timer-wrap" aria-label="残り時間">
+            <div class="timer-bar-track">
+              <div id="timer-bar-fill" class="timer-bar-fill" style="width: 100%"></div>
+            </div>
+            <span id="timer-text" class="timer-text">30.0s</span>
+          </div>
         </div>
 
         <!-- 出題エリア（答え合わせ時：偽国旗 vs 本物の国旗） -->
@@ -98,6 +104,7 @@
               <span id="round-score-num" class="round-score-num">0</span>
               <span class="round-score-unit">pt</span>
               <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+              <span id="badge-timeup" class="badge-timeup hidden">TIME UP</span>
             </div>
             <p id="round-feedback" class="round-feedback">---</p>
           </div>
@@ -160,7 +167,7 @@
         </div>
 
         <!-- アクションボタン -->
-        <button id="btn-action" type="button" class="btn-primary" disabled>決定</button>
+        <button id="btn-action" type="button" class="btn-primary" disabled>色を選択してください</button>
       </section>
 
       <!-- 最終リザルト画面 -->
@@ -173,6 +180,7 @@
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
             <span class="final-max">/ 15,000 pt</span>
+            <span id="final-clear-time" class="final-clear-time"></span>
           </div>
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
@@ -275,6 +283,7 @@
               <span id="history-detail-score" class="round-score-num">0</span>
               <span class="round-score-unit">pt</span>
               <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
+              <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
             </div>
             <p id="history-detail-feedback" class="round-feedback">---</p>
           </div>
@@ -340,9 +349,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=10"></script>
-  <script src="ranking.js?v=10"></script>
-  <script src="flags.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="firebase-config.js?v=12"></script>
+  <script src="ranking.js?v=12"></script>
+  <script src="flags.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
