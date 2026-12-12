@@ -5,17 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Iro-Guesser -国旗編-</title>
   <meta name="description" content="モノトーンの国旗から元の色を当てるカラーチャレンジ「Iro-Guesser -国旗編-」" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
     <main class="app-card">
-      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（3連進捗ドット・BEST SCORE） -->
+      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（5連進捗ドット・BEST SCORE） -->
       <header class="top-header">
         <h1 class="app-title">Iro-Guesser <span class="app-title-sub">-国旗編-</span></h1>
         <div class="sub-bar">
           <div id="hud-progress" class="progress-dots" role="status" aria-label="進行状況">
             <span class="progress-dot is-active"></span>
+            <span class="progress-dot"></span>
+            <span class="progress-dot"></span>
             <span class="progress-dot"></span>
             <span class="progress-dot"></span>
           </div>
@@ -26,7 +28,7 @@
         </div>
       </header>
 
-      <!-- プレイ＆答え合わせ画面（常時ランダム3問・即Q1開始） -->
+      <!-- プレイ＆答え合わせ画面（常時ランダム5問・即Q1開始） -->
       <section id="screen-play" class="play-section is-guessing">
         <!-- 出題エリア（推測時） -->
         <div id="stage-guess" class="stage-box">
@@ -179,7 +181,7 @@
           </div>
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
-            <span class="final-max">/ 15,000 pt</span>
+            <span class="final-max">/ 25,000 pt</span>
             <span id="final-clear-time" class="final-clear-time"></span>
           </div>
           <div class="final-bar-track">
@@ -191,13 +193,13 @@
           </div>
         </div>
 
-        <!-- 3問振り返りリスト（SVGミニ国旗・直角・全体表示・絵文字なし） -->
+        <!-- 5問振り返りリスト（SVGミニ国旗・直角・全体表示・絵文字なし） -->
         <div id="final-list" class="final-list"></div>
 
         <!-- ウィークリー世界ランキング挑戦・自動更新・ロック・昇格案内 -->
         <div id="ranking-qualify-box" class="ranking-qualify-box">
           <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">🏆 13,000pt到達！世界TOP10に挑戦</div>
+            <div class="ranking-qualify-head">🏆 21,000pt到達！世界TOP10に挑戦</div>
             <div class="ranking-input-row">
               <input
                 id="input-player-name"
@@ -351,9 +353,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=11"></script>
-  <script src="ranking.js?v=11"></script>
-  <script src="flags.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="firebase-config.js?v=12"></script>
+  <script src="ranking.js?v=12"></script>
+  <script src="flags.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

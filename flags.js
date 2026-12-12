@@ -3012,144 +3012,124 @@
     return arr;
   }
 
+  const TOTAL_ROUNDS = 5;
+  // true: 全80カ国からランダム出題 / false: difficulty === "exclude" の4カ国を除外
+  const INCLUDE_EXCLUDED = true;
+
   function getUniqueCountryPool(flags = FLAGS) {
     const byCode = new Map();
     for (const flag of Array.isArray(flags) ? flags : []) {
-      if (!flag || !flag.code || flag.difficulty === "exclude") continue;
+      if (!flag || !flag.code) continue;
+      if (!INCLUDE_EXCLUDED && flag.difficulty === "exclude") continue;
       const cc = String(flag.code).toLowerCase();
       if (!byCode.has(cc) && Array.isArray(flag.pinColors) && flag.pinColors.length > 0) {
-        byCode.set(cc, { ...flag, code: cc });
+        const safeDiff = DIFFICULTY_ORDER.includes(flag.difficulty)
+          ? flag.difficulty
+          : "beginner";
+        byCode.set(cc, { ...flag, code: cc, difficulty: safeDiff });
       }
     }
     return Array.from(byCode.values());
   }
 
-  function pickFlagByDifficulty(pool, diff, recentCodes, rng) {
-    const diffPool = pool.filter((f) => f.difficulty === diff);
-    const validCodes = new Set(diffPool.map((f) => f.code));
-    const cleanRecent = [];
+  function collectRecentCodes(recentByDiff) {
     const recentSet = new Set();
-    for (const raw of Array.isArray(recentCodes) ? recentCodes : []) {
-      const cc = String(raw || "").toLowerCase();
-      if (validCodes.has(cc) && !recentSet.has(cc)) {
-        recentSet.add(cc);
-        cleanRecent.push(cc);
+    if (Array.isArray(recentByDiff)) {
+      for (const raw of recentByDiff) {
+        const cc = String(raw || "").toLowerCase();
+        if (cc) recentSet.add(cc);
       }
+      return recentSet;
     }
-    const fresh = shuffleFisherYates(
-      diffPool.filter((f) => !recentSet.has(f.code)),
-      rng
-    );
-    if (fresh.length > 0) return fresh[0];
-    const byCode = new Map(diffPool.map((f) => [f.code, f]));
-    const oldest = cleanRecent.slice().reverse().map((c) => byCode.get(c)).filter(Boolean);
-    return oldest[0] || diffPool[0] || null;
-  }
-
-  function buildFlagRoundPalette(targetFlag, targetPinColor, pool, usedCodes, rng, minOklab = 0.055, enforceHue = true) {
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const picked = [
-        {
-          code: targetFlag.code,
-          hex: targetPinColor.hex,
-          rgb: { ...targetPinColor.rgb },
-          lab: rgbToLab(targetPinColor.rgb.r, targetPinColor.rgb.g, targetPinColor.rgb.b),
-          hue: targetPinColor.hue,
-          isTarget: true,
-        },
-      ];
-      const candidates = shuffleFisherYates(
-        pool.filter((f) => f.code !== targetFlag.code && !usedCodes.has(f.code)),
-        rng
-      );
-      for (const candFlag of candidates) {
-        if (picked.length >= 16) break;
-        const pCols = shuffleFisherYates(candFlag.pinColors, rng);
-        for (const col of pCols) {
-          if (picked.every((p) => oklabDeltaE(p.rgb, col.rgb) >= minOklab)) {
-            picked.push({
-              code: candFlag.code,
-              hex: col.hex,
-              rgb: { ...col.rgb },
-              lab: rgbToLab(col.rgb.r, col.rgb.g, col.rgb.b),
-              hue: col.hue,
-              isTarget: false,
-            });
-            break;
-          }
+    if (recentByDiff && typeof recentByDiff === "object") {
+      for (const arr of Object.values(recentByDiff)) {
+        if (!Array.isArray(arr)) continue;
+        for (const raw of arr) {
+          const cc = String(raw || "").toLowerCase();
+          if (cc) recentSet.add(cc);
         }
       }
-      if (picked.length < 16) continue;
-      if (enforceHue && isHueConcentrated(picked.map((p) => p.lab))) continue;
-      return shuffleFisherYates(picked, rng);
     }
-    return null;
+    return recentSet;
   }
 
   function createFlagGameSession(options = {}) {
     const rng = typeof options.rng === "function" ? options.rng : Math.random;
     const pool = getUniqueCountryPool(options.pool || FLAGS);
-    const recentByDiff = options.recentByDiff || {};
+    const recentSet = collectRecentCodes(options.recentByDiff);
 
-    for (let gameTry = 0; gameTry < 40; gameTry++) {
-      const targetFlags = DIFFICULTY_ORDER.map((diff) =>
-        pickFlagByDifficulty(pool, diff, recentByDiff[diff], rng)
-      );
-      if (targetFlags.some((f) => !f)) break;
+    const reservedCodes = new Set();
+    const hueCounts = new Map();
+    const rounds = [];
 
-      const targetPinColors = targetFlags.map((flag) => {
-        const cols = flag.pinColors;
-        return cols[Math.floor(rng() * cols.length)];
-      });
-      const usedCodes = new Set(targetFlags.map((f) => f.code));
-      const rounds = [];
-      let failed = false;
+    for (let i = 0; i < TOTAL_ROUNDS; i++) {
+      const availablePool = pool.filter((f) => !reservedCodes.has(f.code));
+      if (availablePool.length === 0) break;
 
-      for (let i = 0; i < targetFlags.length; i++) {
-        const pal = buildFlagRoundPalette(
-          targetFlags[i],
-          targetPinColors[i],
-          pool,
-          usedCodes,
-          rng,
-          0.055,
-          true
-        );
-        if (!pal) {
-          failed = true;
-          break;
+      const freshPool = availablePool.filter((f) => !recentSet.has(f.code));
+      const basePool = freshPool.length > 0 ? freshPool : availablePool;
+      const redCount = hueCounts.get("red") || 0;
+
+      // 候補となる「国＋ピン色」ペアを作成（赤は1ゲーム最大2回まで）
+      const makePairs = (flagsList, allowExtraRed) => {
+        const pairs = [];
+        for (const flag of flagsList) {
+          const cols = Array.isArray(flag.pinColors) ? flag.pinColors : [];
+          for (const col of cols) {
+            if (!allowExtraRed && col.hue === "red" && redCount >= 2) continue;
+            pairs.push({ flag, pinColor: col });
+          }
         }
-        for (const item of pal) usedCodes.add(item.code);
-        rounds.push({
-          flag: targetFlags[i],
-          pinColor: targetPinColors[i],
-          paletteItems: pal,
-        });
+        return pairs;
+      };
+
+      let pairs = makePairs(basePool, false);
+      if (pairs.length === 0) pairs = makePairs(availablePool, false);
+      if (pairs.length === 0) pairs = makePairs(basePool, true);
+      if (pairs.length === 0) pairs = makePairs(availablePool, true);
+
+      // 色相ごとにグルーピングし、出現回数が最も少ない色相グループから等確率で1色相を選ぶ
+      const byHue = new Map();
+      for (const pair of pairs) {
+        const h = pair.pinColor.hue || "other";
+        if (!byHue.has(h)) byHue.set(h, []);
+        byHue.get(h).push(pair);
       }
-      if (!failed) {
-        return { rounds };
+
+      let minCount = Infinity;
+      for (const h of byHue.keys()) {
+        const cnt = hueCounts.get(h) || 0;
+        if (cnt < minCount) minCount = cnt;
       }
+
+      const bestHues = Array.from(byHue.keys()).filter(
+        (h) => (hueCounts.get(h) || 0) === minCount
+      );
+      const chosenHue = bestHues[Math.floor(rng() * bestHues.length)];
+      const huePairs = byHue.get(chosenHue);
+
+      // その色相を持つ国の中から等確率で1カ国を選ぶ（ピン数による重み偏りを防止）
+      const uniqueFlagMap = new Map();
+      for (const pair of huePairs) {
+        if (!uniqueFlagMap.has(pair.flag.code)) {
+          uniqueFlagMap.set(pair.flag.code, []);
+        }
+        uniqueFlagMap.get(pair.flag.code).push(pair);
+      }
+      const flagCodes = Array.from(uniqueFlagMap.keys());
+      const chosenCode = flagCodes[Math.floor(rng() * flagCodes.length)];
+      const chosenPairs = uniqueFlagMap.get(chosenCode);
+      const chosen = chosenPairs[Math.floor(rng() * chosenPairs.length)];
+
+      reservedCodes.add(chosen.flag.code);
+      hueCounts.set(chosenHue, (hueCounts.get(chosenHue) || 0) + 1);
+      rounds.push({
+        flag: chosen.flag,
+        pinColor: chosen.pinColor,
+        paletteItems: [],
+      });
     }
 
-    // Fallback: relax OKLab threshold slightly while keeping targets excluded
-    const targetFlags = DIFFICULTY_ORDER.map((diff) =>
-      pickFlagByDifficulty(pool, diff, recentByDiff[diff], rng)
-    );
-    const targetPinColors = targetFlags.map((f) => f.pinColors[0]);
-    const targetCodes = new Set(targetFlags.map((f) => f.code));
-    const usedCodes = new Set(targetCodes);
-    const rounds = targetFlags.map((flag, i) => {
-      let pal = buildFlagRoundPalette(flag, targetPinColors[i], pool, usedCodes, rng, 0.04, true);
-      if (!pal) {
-        pal = buildFlagRoundPalette(flag, targetPinColors[i], pool, targetCodes, rng, 0.04, false);
-      }
-      for (const item of pal || []) usedCodes.add(item.code);
-      return {
-        flag,
-        pinColor: targetPinColors[i],
-        paletteItems: pal || [],
-      };
-    });
     return { rounds };
   }
 

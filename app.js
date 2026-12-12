@@ -1,19 +1,20 @@
 (function () {
   "use strict";
 
-  const TOTAL_ROUNDS = 3;
+  const TOTAL_ROUNDS = 5;
   const TIME_LIMIT_SEC = 30.0;
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
+  const MAX_TOTAL_TIME_SEC = TOTAL_ROUNDS * TIME_LIMIT_SEC;
   const MAX_HISTORY_ITEMS = 10;
   const RECENT_MAX_BY_DIFF = {
     beginner: 8,
-    intermediate: 10,
-    advanced: 8,
+    intermediate: 14,
+    advanced: 12,
   };
   const CANVAS_WIDTH = 600;
   const CANVAS_HEIGHT = 450;
-  const HISTORY_STORAGE_KEY = "iro_guesser_flags_v2_history";
+  const HISTORY_STORAGE_KEY = "iro_guesser_flags_v3_history";
   const RECENT_FLAGS_STORAGE_KEY = "iro_guesser_flags_v2_recent_diff";
   const PLAYER_NAME_STORAGE_KEY = "iro_guesser_flags_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-flags/";
@@ -67,7 +68,6 @@
     recolorFlagSvg,
     rgbToOklab,
     findValidPin,
-    shuffleFisherYates,
     getUniqueCountryPool,
     createFlagGameSession,
   } = window.IroGuesserFlags;
@@ -257,7 +257,7 @@
   function normalizeClearTimeSec(val) {
     const num = Number(val);
     if (!Number.isFinite(num)) return 0;
-    return Math.min(90.0, Math.max(0, Math.round(num * 10) / 10));
+    return Math.min(MAX_TOTAL_TIME_SEC, Math.max(0, Math.round(num * 10) / 10));
   }
 
   function formatTimeLabel(val) {
@@ -308,7 +308,7 @@
     }
   }
 
-  // --- Per-Difficulty Cooldown & 3-Round Session ---
+  // --- Per-Difficulty Cooldown & 5-Round Session ---
   function emptyRecentMap() {
     return { beginner: [], intermediate: [], advanced: [] };
   }
@@ -609,37 +609,38 @@
     return "いい線！細かな濃淡を微調整しよう";
   }
 
+  // 25,000点満点基準のシリーズ共通6段階称号（3,000点刻み）
   function getRankInfo(totalScore) {
-    if (totalScore >= 14000) {
+    if (totalScore >= 24000) {
       return { title: "伝説のIro-Master", next: null };
     }
-    if (totalScore >= 13000) {
+    if (totalScore >= 21000) {
       return {
         title: "特級Iro-Guesser",
-        next: { title: "伝説のIro-Master", min: 14000 },
+        next: { title: "伝説のIro-Master", min: 24000 },
       };
     }
-    if (totalScore >= 11000) {
+    if (totalScore >= 18000) {
       return {
         title: "熟練の色探究者",
-        next: { title: "特級Iro-Guesser", min: 13000 },
+        next: { title: "特級Iro-Guesser", min: 21000 },
       };
     }
-    if (totalScore >= 9000) {
+    if (totalScore >= 15000) {
       return {
         title: "エリート色戦士",
-        next: { title: "熟練の色探究者", min: 11000 },
+        next: { title: "熟練の色探究者", min: 18000 },
       };
     }
-    if (totalScore >= 7000) {
+    if (totalScore >= 12000) {
       return {
         title: "駆け出し色マニア",
-        next: { title: "エリート色戦士", min: 9000 },
+        next: { title: "エリート色戦士", min: 15000 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "駆け出し色マニア", min: 7000 },
+      next: { title: "駆け出し色マニア", min: 12000 },
     };
   }
 
@@ -1951,6 +1952,9 @@
 
   // Expose testable helpers
   Object.assign(window.IroGuesserFlags, {
+    TOTAL_ROUNDS,
+    MAX_TOTAL_SCORE,
+    MAX_TOTAL_TIME_SEC,
     FIXED_PALETTE,
     TIME_LIMIT_SEC,
     SCORE_CONFIG,
@@ -1984,6 +1988,6 @@
     getCurrentState: () => state,
   });
 
-  // Boot directly into Q1 / 3
+  // Boot directly into Q1 / 5
   startNewGame();
 })();

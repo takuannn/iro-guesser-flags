@@ -1,26 +1,27 @@
 (function () {
   "use strict";
 
-  const DEFAULT_COLLECTION_NAME = "weekly_rankings_flags_v2";
-  const MIN_QUALIFY_SCORE = 13000;
-  const MAX_TOTAL_SCORE = 15000;
-  const MAX_CLEAR_TIME_SEC = 90;
+  const DEFAULT_COLLECTION_NAME = "weekly_rankings_flags_v3";
+  const MIN_QUALIFY_SCORE = 21000;
+  const MAX_TOTAL_SCORE = 25000;
+  const MAX_CLEAR_TIME_SEC = 150.0;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const LOCAL_RANK_PREFIX = "iro_guesser_flags_v2_local_weekly_ranking_";
+  const LOCAL_RANK_PREFIX = "iro_guesser_flags_v3_local_weekly_ranking_";
   const PLAYER_ID_KEY = "iro_guesser_flags_player_id";
-  const WEEKLY_REG_PREFIX = "iro_guesser_flags_v2_weekly_reg_";
-  const WEEKLY_LOCK_KEY = "iro_guesser_flags_v2_weekly_lock";
+  const WEEKLY_REG_PREFIX = "iro_guesser_flags_v3_weekly_reg_";
+  const WEEKLY_LOCK_KEY = "iro_guesser_flags_v3_weekly_lock";
   const LOCKED_MESSAGE =
-    "満点（15,000pt・最速記録）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
+    "満点（25,000pt・最速記録）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
 
   const cacheByWeek = new Map();
   let sdkPromise = null;
 
   function normalizeClearTime(rawVal, fallback = MAX_CLEAR_TIME_SEC) {
     if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
-      return Math.min(MAX_CLEAR_TIME_SEC, Math.max(0, Math.round(rawVal)));
+      const clamped = Math.min(MAX_CLEAR_TIME_SEC, Math.max(0, rawVal));
+      return Math.round(clamped * 10) / 10;
     }
     return fallback;
   }
@@ -246,7 +247,7 @@
 
       if (normalized.playerId) {
         const prev = byPlayer.get(normalized.playerId);
-        // 高得点、または同点で短縮タイムのときのみ上書き。同点・同タイム時は先着順(updatedAt小)を保護
+        // 高得点、または同点で短縮タイム(0.1s単位)のときのみ上書き。同点・同タイム時は先着順(updatedAt小)を保護
         if (
           !prev ||
           isBetterRecord(
@@ -282,7 +283,7 @@
       Array.isArray(entries) &&
       entries.length >= 10 &&
       Number(entries[9] && entries[9].score) >= MAX_TOTAL_SCORE &&
-      normalizeClearTime(entries[9] && entries[9].clearTime, MAX_CLEAR_TIME_SEC) <= 1
+      normalizeClearTime(entries[9] && entries[9].clearTime, MAX_CLEAR_TIME_SEC) <= 1.0
     );
   }
 
@@ -412,7 +413,7 @@
 
   async function submitWeeklyRanking({ name, score, clearTime, title }) {
     const intScore = Math.round(Number(score) || 0);
-    const intClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
+    const normClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return {
         ok: false,
@@ -445,7 +446,7 @@
       playerId,
       name: safeName,
       score: intScore,
-      clearTime: intClearTime,
+      clearTime: normClearTime,
       title: typeof title === "string" ? title : "特級Iro-Guesser",
       updatedAt: Date.now(),
     };
@@ -473,7 +474,7 @@
         !existingMine ||
         isBetterRecord(
           intScore,
-          intClearTime,
+          normClearTime,
           existingMine.score,
           existingMine.clearTime
         );
@@ -496,12 +497,12 @@
       const prevReg = getWeeklyRegistration(weekId);
       const keepPrev =
         prevReg &&
-        !isBetterRecord(intScore, intClearTime, prevReg.score, prevReg.clearTime);
+        !isBetterRecord(intScore, normClearTime, prevReg.score, prevReg.clearTime);
       saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
         score: keepPrev ? prevReg.score : intScore,
-        clearTime: keepPrev ? prevReg.clearTime : intClearTime,
+        clearTime: keepPrev ? prevReg.clearTime : normClearTime,
       });
 
       const mode = "local_demo";
@@ -543,7 +544,7 @@
           existingMine &&
           !isBetterRecord(
             intScore,
-            intClearTime,
+            normClearTime,
             existingMine.score,
             existingMine.clearTime
           )
@@ -590,12 +591,12 @@
       const prevReg = getWeeklyRegistration(weekId);
       const keepPrev =
         prevReg &&
-        !isBetterRecord(intScore, intClearTime, prevReg.score, prevReg.clearTime);
+        !isBetterRecord(intScore, normClearTime, prevReg.score, prevReg.clearTime);
       saveWeeklyRegistration(weekId, {
         playerId,
         name: safeName,
         score: keepPrev ? prevReg.score : intScore,
-        clearTime: keepPrev ? prevReg.clearTime : intClearTime,
+        clearTime: keepPrev ? prevReg.clearTime : normClearTime,
       });
 
       const mode = "firestore";
@@ -635,7 +636,7 @@
 
   async function autoUpdateWeeklyRankingIfHigher({ score, clearTime, title }) {
     const intScore = Math.round(Number(score) || 0);
-    const intClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
+    const normClearTime = normalizeClearTime(clearTime, MAX_CLEAR_TIME_SEC);
     if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
       return { ok: false, skipped: true, reason: "below_threshold" };
     }
@@ -656,13 +657,13 @@
     if (!prev || prev.playerId !== playerId) {
       return { ok: false, skipped: true, reason: "not_registered_this_week" };
     }
-    if (!isBetterRecord(intScore, intClearTime, prev.score, prev.clearTime)) {
+    if (!isBetterRecord(intScore, normClearTime, prev.score, prev.clearTime)) {
       return { ok: true, skipped: true, reason: "not_higher", prev };
     }
     const res = await submitWeeklyRanking({
       name: prev.name,
       score: intScore,
-      clearTime: intClearTime,
+      clearTime: normClearTime,
       title,
     });
     return { ...res, skipped: false, name: prev.name };
